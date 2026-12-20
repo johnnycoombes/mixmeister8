@@ -32,16 +32,16 @@ void set_err(char** err, const std::string& msg) {
 
 #if defined(_WIN32)
 
+#include <objbase.h>
+#include <mmreg.h>
 #include <audioclient.h>
 #include <avrt.h>
-#include <functiondiscoverykeys_devpkey.h>
+#include <mmdeviceapi.h>
+#include <propsys.h>
+#include <propvarutil.h>
 #include <mfapi.h>
 #include <mfidl.h>
 #include <mfreadwrite.h>
-#include <mmdeviceapi.h>
-#include <mmreg.h>
-#include <objbase.h>
-#include <propvarutil.h>
 
 #ifndef AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
 #define AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM 0x80000000
@@ -49,6 +49,20 @@ void set_err(char** err, const std::string& msg) {
 #ifndef AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY
 #define AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY 0x08000000
 #endif
+
+namespace {
+
+// PKEY_Device_FriendlyName = {a45c254e-df1c-4efd-8020-67d146a850e0}, pid 14
+const PROPERTYKEY kPkeyDeviceFriendlyName = {
+    {0xa45c254e, 0xdf1c, 0x4efd, {0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0}}, 14
+};
+
+// KSDATAFORMAT_SUBTYPE_IEEE_FLOAT = {00000003-0000-0010-8000-00aa00389b71}
+const GUID kSubtypeIeeeFloat = {
+    0x00000003, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}
+};
+
+}  // namespace
 
 struct mmn_wasapi_stream {
     std::string device_id;
@@ -69,7 +83,7 @@ std::string device_friendly_name(IMMDevice* dev) {
     PROPVARIANT var;
     PropVariantInit(&var);
     std::string name = "Audio Output";
-    if (SUCCEEDED(props->GetValue(PKEY_Device_FriendlyName, &var)) && var.vt == VT_LPWSTR && var.pwszVal) {
+    if (SUCCEEDED(props->GetValue(kPkeyDeviceFriendlyName, &var)) && var.vt == VT_LPWSTR && var.pwszVal) {
         name = mmn::to_utf8(var.pwszVal);
     }
     PropVariantClear(&var);
@@ -153,7 +167,7 @@ void wasapi_thread_main(mmn_wasapi_stream* s) {
     fmt.Format.cbSize = sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX);
     fmt.Samples.wValidBitsPerSample = 32;
     fmt.dwChannelMask = SPEAKER_FRONT_LEFT | SPEAKER_FRONT_RIGHT;
-    fmt.SubFormat = KSDATAFORMAT_SUBTYPE_IEEE_FLOAT;
+    fmt.SubFormat = kSubtypeIeeeFloat;
 
     const REFERENCE_TIME hnsDuration = 200000;  // 20 ms shared-mode buffer
     const DWORD flags = AUDCLNT_STREAMFLAGS_EVENTCALLBACK |

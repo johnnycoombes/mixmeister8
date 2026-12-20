@@ -24,6 +24,7 @@ if(WIN32)
 endif()
 if(MSVC)
   target_compile_options(mmn PRIVATE /W4 /utf-8 /EHsc /D_CRT_SECURE_NO_WARNINGS /DNOMINMAX /DWIN32_LEAN_AND_MEAN)
+  set_source_files_properties(src/audio/audio.cpp PROPERTIES COMPILE_OPTIONS "/wd4244;/wd4267")
 else()
   target_compile_options(mmn PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wno-sign-conversion)
   # minimp3 is third-party: no conversion warnings on its header
