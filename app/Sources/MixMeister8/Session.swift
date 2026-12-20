@@ -9,7 +9,7 @@ extension Notification.Name {
     static let effectsChanged = Notification.Name("mm8.effectsChanged")
 }
 
-/// Estado de la sesión: la lista abierta, la biblioteca y lo que hay seleccionado.
+/// Session state: the open playlist, the library, and what is selected.
 final class Session {
     static let shared = Session()
 
@@ -19,7 +19,7 @@ final class Session {
     private(set) var path: String?
     private(set) var layout = MixLayout.empty
     var dirty = false
-    /// Parámetro de efecto que se ve con marcadores en la línea de tiempo (lo elige el rack).
+    /// Effect parameter shown with markers on the timeline (chosen in the rack).
     struct TrackedParam: Equatable { var track: Int; var slot: UInt32; var param: Int }
     var trackedParam: TrackedParam?
     var selectedTrack: Int? { didSet { if oldValue != selectedTrack { NotificationCenter.default.post(name: .selectionChanged, object: nil) } } }
@@ -30,7 +30,7 @@ final class Session {
     }() {
         didSet { UserDefaults.standard.set(strips, forKey: "Number of Strips in the Timeline"); relayout() }
     }
-    /// Dónde está de verdad el audio de cada pista (la ruta guardada puede ser de otra máquina).
+    /// Where each track’s audio actually is (the saved path may be from another machine).
     private(set) var resolved: [String?] = []
 
     var title: String { path.map { ($0 as NSString).lastPathComponent } ?? "untitled" }
@@ -41,11 +41,11 @@ final class Session {
             do {
                 try self.catalog.load(from: p)
                 DispatchQueue.main.async {
-                    TweakStore.resetCache()          // la columna TWEAKED cuenta ya los Tweaks de MixMeister
+                    TweakStore.resetCache()          // the TWEAKED column now counts MixMeister Tweaks
                     NotificationCenter.default.post(name: .libraryChanged, object: nil)
                     if !self.doc.tracks.isEmpty { self.resolveAll(); self.relayout() }
                 }
-            } catch { NSLog("MixMeister 8: biblioteca: \(error)") }
+            } catch { NSLog("MixMeister 8: library: \(error)") }
         }
     }
 
@@ -76,10 +76,10 @@ final class Session {
         relayout()
     }
 
-    // MARK: Recuperación (autoguardado)
+    // MARK: Recovery (autosave)
 
-    /// Cada minuto, si hay cambios sin guardar, se guarda una copia de recuperación. Si la app se
-    /// cierra de golpe, al abrirla se ofrece recuperarla. Al salir bien o al guardar, se borra.
+    /// Every minute, if there are unsaved changes, a recovery copy is saved. If the app
+    /// quits suddenly, opening it offers to recover. On a clean quit or after saving, it is deleted.
     static let recoveryURL: URL = {
         let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("MixMeister 8", isDirectory: true)
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
@@ -96,14 +96,14 @@ final class Session {
             try engineDoc.write(doc)
             try engineDoc.save(to: Self.recoveryURL.path)
             UserDefaults.standard.set(path ?? "", forKey: Self.recoverySourceKey)
-            Log.write("copia de recuperación guardada")
-        } catch { Log.write("copia de recuperación: \(error)") }
+            Log.write("recovery copy saved")
+        } catch { Log.write("recovery copy: \(error)") }
     }
     func clearRecovery() {
         try? FileManager.default.removeItem(at: Self.recoveryURL)
         UserDefaults.standard.removeObject(forKey: Self.recoverySourceKey)
     }
-    /// Abre la copia de recuperación como si fuera la lista original (sin guardar todavía).
+    /// Opens the recovery copy as if it were the original playlist (not saved yet).
     func openRecovery() throws {
         try open(Self.recoveryURL.path)
         RecentFiles.remove(Self.recoveryURL.path)
@@ -124,8 +124,8 @@ final class Session {
         NotificationCenter.default.post(name: .playlistChanged, object: nil)
     }
 
-    /// Pasa la lista al motor y la vuelve a leer (para operar en el motor sobre lo que hay ahora,
-    /// p. ej. generar un Tweak). Como al guardar.
+    /// Sends the playlist to the engine and reads it back (to operate in the engine on what is there now,
+    /// e.g. generating a Tweak). Same as when saving.
     func syncEngine() throws {
         try engineDoc.write(doc)
         doc = try engineDoc.read()
@@ -133,7 +133,7 @@ final class Session {
 
     let undo = UndoManager()
 
-    /// Cambia la lista (con deshacer) y vuelve a calcular la mezcla.
+    /// Changes the playlist (with undo) and recalculates the mix.
     func mutate(_ name: String, _ change: (inout PLDocument) -> Void) {
         let before = doc
         change(&doc)
@@ -144,9 +144,9 @@ final class Session {
         resolveAll()
         relayout()
     }
-    /// Cambios que no mueven nada en la mezcla (parámetros de efectos, automatización, compases del
-    /// Song Slicer sin cambio de tempo): con deshacer, sin recolocar y sin cortar la reproducción.
-    /// `coalesce`: varios cambios seguidos con el mismo nombre (girar un knob) son un solo deshacer.
+    /// Changes that do not move anything in the mix (effect parameters, automation, Song Slicer
+    /// measures with no tempo change): with undo, without relayout and without cutting playback.
+    /// `coalesce`: several consecutive changes with the same name (turning a knob) are a single undo.
     private var lastLight: (name: String, at: Date)?
     func mutateLight(_ name: String, coalesce: Bool = false, _ change: (inout PLDocument) -> Void) {
         let before = doc
@@ -172,13 +172,13 @@ final class Session {
 
     func relayout() {
         layout = MixLayout(doc: doc, strips: strips)
-        // Si está sonando, la mezcla nueva sigue sonando desde el mismo punto.
+        // If it is playing, the new mix keeps playing from the same point.
         if Player.shared.isPlaying { DispatchQueue.main.async { Player.shared.play(from: Player.shared.position) } }
         NotificationCenter.default.post(name: .playlistChanged, object: nil)
         for (i, r) in resolved.enumerated() { if let r { Waveforms.shared.request(r, track: i) } }
     }
 
-    // MARK: Encontrar el audio
+    // MARK: Find the audio
 
     private func resolveAll() {
         let base = path.map { ($0 as NSString).deletingLastPathComponent }
@@ -191,9 +191,9 @@ final class Session {
     }
 }
 
-/// Busca el audio de una pista como haría MixMeister y algo más: la ruta tal cual; el mismo
-/// identificador de fichero en la biblioteca; el mismo nombre junto a la lista (o una carpeta
-/// por encima); y por último el nombre en la biblioteca. Funciona con rutas de Windows.
+/// Finds a track’s audio the way MixMeister would, and a bit more: the path as stored; the same
+/// file identifier in the library; the same name next to the playlist (or one folder
+/// up); and finally the name in the library. Works with Windows paths.
 enum TrackLocator {
     static func locate(_ t: PLTrack, catalog: Catalog, near: String?) -> String? {
         let fm = FileManager.default
@@ -240,7 +240,7 @@ enum RecentFiles {
     static func remove(_ p: String) { UserDefaults.standard.set(list.filter { $0 != p }, forKey: key) }
 }
 
-/// Formas de onda calculadas en segundo plano con el motor.
+/// Waveforms computed in the background with the engine.
 final class Waveforms {
     static let shared = Waveforms()
     private var cache: [String: Wave] = [:]
@@ -250,8 +250,8 @@ final class Waveforms {
 
     func get(_ path: String) -> Wave? { cache[path] }
 
-    /// Caché en disco (~/Library/Caches/es.mixmeister8/peaks): la forma de onda de un fichero se
-    /// calcula una vez (hay que decodificar todo el audio) y en los arranques siguientes se lee.
+    /// Disk cache (~/Library/Caches/es.mixmeister8/peaks): a file’s waveform is
+    /// computed once (the whole audio must be decoded) and read on later launches.
     static let diskDir: URL = {
         let d = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("es.mixmeister8/peaks", isDirectory: true)
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
@@ -293,7 +293,7 @@ final class Waveforms {
                 self.pending.remove(path)
                 if let r { self.cache[path] = r }
                 if self.pending.isEmpty, let t = self.started {
-                    Log.write(String(format: "formas de onda: %d en %.2f s", self.cache.count, Date().timeIntervalSince(t)))
+                    Log.write(String(format: "waveforms: %d in %.2f s", self.cache.count, Date().timeIntervalSince(t)))
                     self.lastDuration = Date().timeIntervalSince(t)
                 }
                 NotificationCenter.default.post(name: .waveformReady, object: path)

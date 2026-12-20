@@ -1,6 +1,6 @@
-# Cadenas de la interfaz (Localizable + MacFrontEndStrings)
+# Interface strings (Localizable + MacFrontEndStrings)
 
-Referencia de mensajes y formatos del original. Solo para especificación: los textos del proyecto nuevo se escriben de cero.
+Reference of messages and formats of the original. For specification only: the new project’s texts are written from scratch.
 
 ## Localizable.strings
 ```

@@ -1,7 +1,7 @@
 // swift-tools-version:5.9
-// MixMeister 8 — app de macOS (AppKit) sobre el motor C++ de engine/.
+// MixMeister 8 — macOS app (AppKit) on the C++ engine in engine/.
 //
-// Compilar y abrir (en el Mac, Terminal):
+// Build and open (on the Mac, Terminal):
 //   swift build -c release && app/bundle.sh
 import PackageDescription
 

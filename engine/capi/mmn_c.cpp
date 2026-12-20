@@ -1,4 +1,4 @@
-// mmn_c.cpp — implementación de la API en C (mmn_c.h) sobre el motor C++.
+// mmn_c.cpp — implementation of the C API (mmn_c.h) on top of the C++ engine.
 #include "mmn_c.h"
 
 #include <algorithm>
@@ -20,7 +20,7 @@ namespace J = mmn::json;
 
 struct mmn_playlist {
     Playlist pl;
-    std::string json;  // último JSON devuelto
+    std::string json;  // last JSON returned
 };
 
 namespace {
@@ -189,7 +189,7 @@ Playlist playlist_from(const J::Value& v, const Playlist& old) {
             t.layer = std::move(layer);
         }
         if (!base && t.source_segments.empty()) {
-            // Pista nueva: la pista entera como segmento de origen (así lo escribe MixMeister).
+            // New track: the whole track as the source segment (that is how MixMeister writes it).
             Segment whole;
             whole.src_end_us = static_cast<std::int64_t>(tv["length_us"].num(0));
             t.source_segments.push_back(whole);
@@ -241,7 +241,7 @@ int mmn_playlist_set_json(mmn_playlist* p, const char* json, char** err) {
 int mmn_playlist_save(mmn_playlist* p, const char* path, char** err) {
     try {
         write_playlist(path, p->pl);
-        p->pl = read_playlist(path);  // lo guardado pasa a ser la referencia de lo no interpretado
+        p->pl = read_playlist(path);  // what was saved becomes the reference for uninterpreted data
         return 0;
     } catch (const std::exception& e) {
         set_err(err, e.what());
@@ -251,7 +251,7 @@ int mmn_playlist_save(mmn_playlist* p, const char* path, char** err) {
 
 int mmn_playlist_tweak_blob(mmn_playlist* p, int track, unsigned char** out, size_t* len, char** err) {
     try {
-        if (!p || track < 0 || static_cast<std::size_t>(track) >= p->pl.tracks.size()) throw std::runtime_error("pista fuera de la lista");
+        if (!p || track < 0 || static_cast<std::size_t>(track) >= p->pl.tracks.size()) throw std::runtime_error("track out of playlist range");
         const auto b = encode_tweak(p->pl.tracks[static_cast<std::size_t>(track)]);
         *out = static_cast<unsigned char*>(std::malloc(b.size()));
         std::memcpy(*out, b.data(), b.size());
@@ -298,7 +298,7 @@ double mmn_audio_peaks3(const char* path, float* out, size_t bins, char** err) {
         const auto n = b.frames();
         std::fill(out, out + bins * 4, 0.0f);
         if (n == 0 || bins == 0) return 0;
-        // Bandas con filtros de un polo (graves < 200 Hz, agudos > 2 kHz, medios entre ambos).
+        // Bands with one-pole filters (bass < 200 Hz, treble > 2 kHz, mids in between).
         const double sr = b.sample_rate;
         const double al = 1 - std::exp(-2 * 3.14159265358979 * 200 / sr), ah = 1 - std::exp(-2 * 3.14159265358979 * 2000 / sr);
         double lp200 = 0, lp2k = 0;

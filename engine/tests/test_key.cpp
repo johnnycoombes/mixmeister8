@@ -9,7 +9,7 @@ using namespace mmn;
 
 namespace {
 
-/// Progresión I-IV-V-I con tonos de 4 armónicos, 2 s por acorde.
+/// I-IV-V-I progression with 4-harmonic tones, 2 s per chord.
 std::vector<float> progression(int tonic, bool minor, int sr) {
     const int third = minor ? 3 : 4;
     const std::vector<std::vector<int>> chords = {{0, third, 7}, {5, 5 + (minor ? 3 : 4), 12}, {7, 11, 14}, {0, third, 7}};
@@ -28,7 +28,7 @@ std::vector<float> progression(int tonic, bool minor, int sr) {
 
 }  // namespace
 
-TEST_CASE("Camelot y nombres") {
+TEST_CASE("Camelot and names") {
     Key k;
     k.tonic = 9, k.minor = true;
     CHECK(k.camelot() == "8A");
@@ -41,7 +41,7 @@ TEST_CASE("Camelot y nombres") {
     CHECK(k.camelot() == "7A");
 }
 
-TEST_CASE("Lectura de tonalidades y puntuación MIREX") {
+TEST_CASE("Key parsing and MIREX score") {
     CHECK(parse_key("C minor").tonic == 0);
     CHECK(parse_key("C minor").minor);
     CHECK(parse_key("F# major").tonic == 6);
@@ -53,7 +53,7 @@ TEST_CASE("Lectura de tonalidades y puntuación MIREX") {
     CHECK(mirex_score(parse_key("F# major"), parse_key("A minor")) == 0.0);
 }
 
-TEST_CASE("Detecta la tonalidad de una progresión I-IV-V-I en las 24 tonalidades") {
+TEST_CASE("Detects the key of an I-IV-V-I progression in all 24 keys") {
     const int sr = 22050;
     int ok = 0;
     for (int minor = 0; minor < 2; ++minor)
@@ -61,7 +61,7 @@ TEST_CASE("Detecta la tonalidad de una progresión I-IV-V-I en las 24 tonalidade
             const auto x = progression(t, minor == 1, sr);
             const Key k = estimate_key(chromagram(x, sr));
             if (k.tonic == t && k.minor == (minor == 1)) ++ok;
-            else INFO("esperado " << t << (minor ? "m" : "") << ", obtenido " << k.name());
+            else INFO("expected " << t << (minor ? "m" : "") << ", got " << k.name());
         }
-    CHECK(ok >= 22);  // las progresiones menores con V mayor pueden empatar con su relativa
+    CHECK(ok >= 22);  // minor progressions with a major V can tie with their relative
 }

@@ -16,10 +16,10 @@ namespace mmn {
 namespace {
 
 constexpr double kTwoPi = 2.0 * std::numbers::pi;
-/// Retardo del pico de flujo de graves respecto al ataque, en fracción de ventana.
-/// Calibrado igual que kOnsetLag (ver onset_envelope).
+/// Delay of the bass flux peak relative to the attack, as a fraction of the window.
+/// Calibrated the same way as kOnsetLag (see onset_envelope).
 constexpr double kLowOnsetLag = 0.38;
-/// Margen con el que la regla de cuartos de tiempo cambia la fase elegida (validación cruzada).
+/// Margin by which the quarter-beat rule changes the chosen phase (cross-validation).
 constexpr double kQuarterMargin = 0.25;
 
 void normalize_max(std::vector<float>& v) {
@@ -28,7 +28,7 @@ void normalize_max(std::vector<float>& v) {
         for (auto& x : v) x /= m;
 }
 
-/// Resta la media móvil (ventana impar `w`) y rectifica: deja solo lo que sobresale.
+/// Subtracts the moving average (odd window `w`) and rectifies: keeps only what stands out.
 void detrend(std::vector<float>& v, std::size_t w) {
     if (v.empty()) return;
     std::vector<double> pre(v.size() + 1, 0.0);
@@ -51,10 +51,10 @@ double interp(std::span<const float> v, double x) {
     return v[i] + f * (v[i + 1] - v[i]);
 }
 
-/// Autocorrelación sesgada hasta `max_lag`, normalizada por r[0].
+/// Biased autocorrelation up to `max_lag`, normalized by r[0].
 std::vector<double> autocorr(std::span<const float> v, std::size_t max_lag) {
     std::vector<double> r(max_lag + 1, 0.0);
-    // Vía FFT: O(n log n).
+    // Via FFT: O(n log n).
     std::size_t n = 1;
     while (n < 2 * v.size()) n <<= 1;
     const Fft fft(n);
@@ -70,9 +70,9 @@ std::vector<double> autocorr(std::span<const float> v, std::size_t max_lag) {
     return r;
 }
 
-/// Coherencia de fase de la envolvente a frecuencia `f` (Hz): Σ env·e^{-i2πft}.
-/// Aritmética compleja a mano: std::complex<double>::operator*= comprueba infinitos y NaN en cada
-/// producto (__muldc3) y era la cuarta parte del análisis.
+/// Phase coherence of the envelope at frequency `f` (Hz): Σ env·e^{-i2πft}.
+/// Hand-written complex arithmetic: std::complex<double>::operator*= checks infs and NaNs on every
+/// product (__muldc3) and was a quarter of the analysis time.
 std::complex<double> coherence(const OnsetEnvelope& e, double f) {
     double ar = 0, ai = 0;
     const double sr = std::cos(-kTwoPi * f * e.hop_s), si = std::sin(-kTwoPi * f * e.hop_s);
@@ -85,8 +85,8 @@ std::complex<double> coherence(const OnsetEnvelope& e, double f) {
     return {ar, ai};
 }
 
-/// Puntuación de una rejilla de periodo P: fundamental + corcheas + semicorcheas, en una sola
-/// pasada (los giros del 2.º y 4.º armónico son el cuadrado y la cuarta potencia del 1.º).
+/// Score of a grid of period P: fundamental + eighths + sixteenths, in a single
+/// pass (the 2nd and 4th harmonic twiddles are the square and fourth power of the 1st).
 double grid_score(const OnsetEnvelope& e, double period) {
     const double f = 1.0 / period;
     double a1r = 0, a1i = 0, a2r = 0, a2i = 0, a4r = 0, a4i = 0;
@@ -101,7 +101,7 @@ double grid_score(const OnsetEnvelope& e, double period) {
         a4r += x * w4r, a4i += x * w4i;
         const double t = wr * sr - wi * si;
         wi = wr * si + wi * sr, wr = t;
-        if ((++n & 4095) == 0) {  // sin deriva de módulo en pistas largas
+        if ((++n & 4095) == 0) {  // no modulus drift on long tracks
             const double m = 1.0 / std::sqrt(wr * wr + wi * wi);
             wr *= m, wi *= m;
         }
@@ -116,7 +116,7 @@ std::array<double, 8> phase_features(const OnsetEnvelope& e, double t0, double P
     const std::size_t nb = e.n_bands;
     if (!nb || P <= 0) return out;
     const std::size_t frames = e.bands.size() / nb;
-    // Grupo de cada banda por su frecuencia central (bandas log de 30 Hz a 8 kHz).
+    // Group of each band by its center frequency (log bands from 30 Hz to 8 kHz).
     std::vector<int> group(nb);
     std::array<int, 4> members{};
     for (std::size_t b = 0; b < nb; ++b) {
@@ -134,7 +134,7 @@ std::array<double, 8> phase_features(const OnsetEnvelope& e, double t0, double P
         const long f30 = std::lround((t + 0.030) / e.hop_s), f150 = std::lround((t + 0.150) / e.hop_s);
         if (i < 2 || f150 >= static_cast<long>(frames) || i + 2 >= static_cast<long>(frames)) continue;
         for (std::size_t b = 0; b < nb; ++b) {
-            double flux = 0;  // máximo del flujo positivo en ±1 frame
+            double flux = 0;  // maximum of the positive flux in ±1 frame
             for (long f = i - 1; f <= i + 2; ++f) flux = std::max(flux, B(f, b) - B(f - 1, b));
             acc[group[b]] += flux / members[group[b]];
             acc[4 + group[b]] += (B(f30, b) - B(f150, b)) / members[group[b]];
@@ -147,11 +147,11 @@ std::array<double, 8> phase_features(const OnsetEnvelope& e, double t0, double P
 }
 
 double phase_score(const OnsetEnvelope& e, double t0, double P) {
-    // Pesos de una regresión logística sobre 181 pistas reales emparejadas con su .mxm de
-    // MixMeister (tiempo frente a contratiempo). Validación cruzada en 10 partes: 88,9 % ± 5,6 %.
-    // Lectura: subgraves y medios a favor (bombo, caja), agudos en contra (charles a
-    // contratiempo), caída rápida en graves a favor (cuerpo del bombo frente a bajo sostenido).
-    // Rehacer con: mmn phasediag + engine/tools/ajustar_fase.py
+    // Weights of a logistic regression on 181 real tracks paired with their MixMeister .mxm
+    // (on-beat versus off-beat). 10-fold cross-validation: 88.9% ± 5.6%.
+    // Reading: sub-bass and mids in favor (kick, snare), treble against (hi-hat on the
+    // off-beat), fast bass decay in favor (kick body versus sustained bass).
+    // Redo with: mmn phasediag + engine/tools/ajustar_fase.py
     static constexpr std::array<double, 8> w{5.7279, 0.2792, 3.5734, -3.7351, -1.1405, 1.4199, -1.0003, 1.3352};
     const auto f = phase_features(e, t0, P);
     double s = 0;
@@ -161,12 +161,12 @@ double phase_score(const OnsetEnvelope& e, double t0, double P) {
 
 
 double quarter_score(const OnsetEnvelope& e, double t0, double P) {
-    // Regresión softmax sobre las 4 posiciones a un cuarto de tiempo (0 = la de MixMeister),
-    // con los 8 rasgos de phase_features y el pulso de bombo (√graves·banda). Ajustada con
-    // `mmn phasediag4` sobre 3412 pistas reales al mismo nivel que MixMeister. Con margen 0,25,
-    // validación cruzada 89,4 % (la rejilla sin esta regla: 86,6 %). Lectura: manda el bombo;
-    // ataque en graves y medios a favor, caída lenta en subgraves en contra (bajo sostenido).
-    // Rehacer con: tools/ajustar_fase4.py
+    // Softmax regression over the 4 quarter-beat positions (0 = MixMeister's),
+    // with the 8 phase_features and the kick pulse (√bass·band). Fitted with
+    // `mmn phasediag4` on 3412 real tracks at the same level as MixMeister. With margin 0.25,
+    // cross-validation 89.4% (the grid without this rule: 86.6%). Reading: the kick decides;
+    // bass and mid attack in favor, slow sub-bass decay against (sustained bass).
+    // Redo with: tools/ajustar_fase4.py
     static constexpr std::array<double, 9> w{1.6652, 2.9040, 2.4094, 0.4949, -0.8188, 1.7893, -1.1165, 1.3350, 5.7210};
     const auto f = phase_features(e, t0, P);
     double s = 0;
@@ -199,17 +199,17 @@ std::array<std::array<double, kBarFeatures>, 4> bar_features(const OnsetEnvelope
     auto frame_of = [&](double t) {
         return static_cast<std::size_t>(std::clamp((t - e.frame_offset_s) / e.hop_s, 0.0, double(frames - 1)));
     };
-    // Por tiempo: ataque por grupo, espectro sostenido y espectro completo del tiempo.
+    // Per beat: attack by group, sustained spectrum, and full spectrum of the beat.
     struct Beat { std::array<double, 4> flux{}; std::vector<double> sustain, whole; };
     std::vector<Beat> beats;
     for (double t = b0; t + P <= e.duration(); t += P) {
         Beat bt;
         bt.sustain.assign(nb, 0.0);
         bt.whole.assign(nb, 0.0);
-        // Pico del ataque: con ventana de ~46 ms el flujo de un golpe en t culmina antes de t,
-        // así que se busca de t-30 ms a t+12 ms.
-        // Ventana de longitud FIJA: si dependiera del redondeo, a 128 BPM (80,75 marcos por
-        // tiempo) cambiaría de 7 a 8 marcos con un patrón de 4 tiempos, justo el del compás.
+        // Attack peak: with a ~46 ms window the flux of a hit at t peaks before t,
+        // so it is searched from t-30 ms to t+12 ms.
+        // FIXED-length window: if it depended on rounding, at 128 BPM (80.75 frames per
+        // beat) it would change from 7 to 8 frames with a 4-beat pattern, exactly the bar's.
         const auto nwin = static_cast<std::size_t>(std::lround(0.042 / e.hop_s));
         const std::size_t i0 = frame_of(t - 0.030), i1 = i0 + nwin;
         if (i0 >= 1 && i1 + 1 < frames)
@@ -218,7 +218,7 @@ std::array<std::array<double, kBarFeatures>, 4> bar_features(const OnsetEnvelope
                 for (std::size_t f = i0; f <= i1; ++f) fl = std::max(fl, B(f, b) - B(f - 1, b));
                 bt.flux[group[b]] += fl / members[group[b]];
             }
-        const auto nbeat = static_cast<std::size_t>(std::max(2.0, std::floor(P / e.hop_s)));  // longitud fija
+        const auto nbeat = static_cast<std::size_t>(std::max(2.0, std::floor(P / e.hop_s)));  // fixed length
         const std::size_t w0 = frame_of(t), w1 = std::min(frames, w0 + nbeat), s0 = w0 + nbeat / 4;
         for (std::size_t f = w0; f < w1; ++f)
             for (std::size_t b = 0; b < nb; ++b) {
@@ -249,7 +249,7 @@ std::array<std::array<double, kBarFeatures>, 4> bar_features(const OnsetEnvelope
     }
     for (int j = 0; j < 4; ++j)
         for (std::size_t q = 0; q < kBarFeatures; ++q) out[j][q] = cnt[j] ? acc[j][q] / cnt[j] : 0.0;
-    // Centrar entre posiciones: lo que importa es qué tiempo destaca, no el nivel de la pista.
+    // Center across positions: what matters is which beat stands out, not the track level.
     for (std::size_t q = 0; q + 1 < kBarFeatures; ++q) {
         double m = 0;
         for (int j = 0; j < 4; ++j) m += out[j][q] / 4;
@@ -261,7 +261,7 @@ std::array<std::array<double, kBarFeatures>, 4> bar_features(const OnsetEnvelope
 }
 
 OnsetEnvelope onset_envelope(std::span<const float> mono, int sr) {
-    // Ventana de ~46 ms: la potencia de dos más cercana (no la superior: a 48 kHz serían 85 ms).
+    // ~46 ms window: the nearest power of two (not the next one up: at 48 kHz that would be 85 ms).
     std::size_t n_fft = 1;
     while (n_fft * 3 < static_cast<std::size_t>(sr * 0.046 * 2)) n_fft <<= 1;
     const auto hop = static_cast<std::size_t>(std::lround(sr * 0.0058));
@@ -273,15 +273,15 @@ OnsetEnvelope onset_envelope(std::span<const float> mono, int sr) {
 
     OnsetEnvelope e;
     e.hop_s = static_cast<double>(hop) / sr;
-    // El flujo en t mide el cambio entre los frames t-1 y t, centrados en (t-1)·hop y t·hop.
-    // Con ventana de Hann el flujo crece antes de que el ataque llegue al centro: el pico
-    // se adelanta una fracción fija de la ventana. kOnsetLag está calibrado con ataques
-    // sintéticos (tests/test_rhythm.cpp, "Tempo y fase exactos").
+    // Flux at t measures the change between frames t-1 and t, centered on (t-1)·hop and t·hop.
+    // With a Hann window the flux grows before the attack reaches the center: the peak
+    // leads by a fixed fraction of the window. kOnsetLag is calibrated with synthetic
+    // attacks (tests/test_rhythm.cpp, "Exact tempo and phase on a clean groove").
     constexpr double kOnsetLag = 0.205;
     e.offset_s = -0.5 * e.hop_s + kOnsetLag * static_cast<double>(n_fft) / sr;
     e.low_offset_s = -0.5 * e.hop_s + kLowOnsetLag * static_cast<double>(n_fft) / sr;
     e.frame_offset_s = 0.0;
-    // Bandas logarítmicas para el análisis armónico/tímbrico.
+    // Logarithmic bands for harmonic/timbral analysis.
     e.n_bands = 48;
     std::vector<std::size_t> edge(e.n_bands + 1);
     for (std::size_t b = 0; b <= e.n_bands; ++b)
@@ -293,14 +293,14 @@ OnsetEnvelope onset_envelope(std::span<const float> mono, int sr) {
     for (std::size_t t = 0; t < s.frames; ++t) {
         const float* m = s.row(t);
 #ifdef __APPLE__
-        {   // vForce: log1p vectorizado (es la mitad del coste de la envolvente)
+        {   // vForce: vectorized log1p (half the cost of the envelope)
             const int cnt = static_cast<int>(k_hi - k_lo + 1);
             const float c100 = 100.0f;
             vDSP_vsmul(m + k_lo, 1, &c100, &cur[k_lo], 1, static_cast<vDSP_Length>(cnt));
             vvlog1pf(&cur[k_lo], &cur[k_lo], &cnt);
         }
 #else
-        for (std::size_t k = k_lo; k <= k_hi; ++k) cur[k] = std::log1p(100.0f * m[k]);  // solo lo que se usa
+        for (std::size_t k = k_lo; k <= k_hi; ++k) cur[k] = std::log1p(100.0f * m[k]);  // only what is used
 #endif
         for (std::size_t b = 0; b < e.n_bands; ++b) {
             const std::size_t a0 = edge[b], a1 = std::max(edge[b] + 1, edge[b + 1]);
@@ -342,17 +342,17 @@ std::vector<TempoCandidate> tempo_candidates(const OnsetEnvelope& e, const Tempo
         const double f = lag - static_cast<double>(i);
         return std::max(0.0, r[i] + f * (r[i + 1] - r[i]));
     };
-    // Peine: un tempo T explica picos en sus múltiplos de periodo (1, 2, 3, 4 tiempos).
+    // Comb: a tempo T explains peaks at its period multiples (1, 2, 3, 4 beats).
     std::vector<TempoCandidate> curve;
     for (double bpm = o.min_bpm; bpm <= o.max_bpm + 1e-9; bpm += 0.05) {
         const double lag = 60.0 / bpm / e.hop_s;
-        // Solo múltiplos en potencias de dos (estructura de 4/4): con el 3 el peine premia
-        // las tresillas y 174 BPM se lee como 116.
+        // Only power-of-two multiples (4/4 structure): with 3 the comb rewards
+        // triplets and 174 BPM is read as 116.
         const double s = ac(lag) + 0.5 * ac(2 * lag) + 0.25 * ac(4 * lag);
         const double oct = std::log2(bpm / o.prior_center_bpm) / o.prior_sigma_oct;
         curve.push_back({bpm, s, s * std::exp(-0.5 * oct * oct)});
     }
-    // Máximos locales de la curva ponderada.
+    // Local maxima of the weighted curve.
     for (std::size_t i = 1; i + 1 < curve.size(); ++i)
         if (curve[i].weighted >= curve[i - 1].weighted && curve[i].weighted > curve[i + 1].weighted) out.push_back(curve[i]);
     std::sort(out.begin(), out.end(), [](auto& a, auto& b) { return a.weighted > b.weighted; });
@@ -362,20 +362,20 @@ std::vector<TempoCandidate> tempo_candidates(const OnsetEnvelope& e, const Tempo
 
 namespace {
 
-/// Periodo y fase finos alrededor de bpm0 (sin confianza ni compás).
+/// Fine period and phase around bpm0 (no confidence or bar).
 BeatGrid fit_grid(const OnsetEnvelope& e, double bpm0) {
     BeatGrid g;
     if (e.full.empty() || bpm0 <= 0) return g;
     auto score_bpm = [&](double bpm) { return grid_score(e, 60.0 / bpm); };
-    // 1) Barrido en ±1,5 %. El pico del armónico 4 mide ~15/duración BPM de ancho: el paso
-    //    se elige para caer al menos tres veces dentro.
+    // 1) Sweep over ±1.5%. The 4th-harmonic peak is ~15/duration BPM wide: the step
+    //    is chosen to land inside it at least three times.
     const double step = std::clamp(5.0 / std::max(1.0, e.duration()), 0.005, 0.04);
     double best = bpm0, best_s = -1;
     for (double b = bpm0 * 0.985; b <= bpm0 * 1.015; b += step) {
         const double s = score_bpm(b);
         if (s > best_s) best_s = s, best = b;
     }
-    // 2) Sección áurea en ±paso hasta 1e-5 BPM.
+    // 2) Golden-section search in ±step down to 1e-5 BPM.
     double lo = best - step, hi = best + step;
     const double phi = (std::sqrt(5.0) - 1) / 2;
     double x1 = hi - phi * (hi - lo), x2 = lo + phi * (hi - lo);
@@ -387,10 +387,10 @@ BeatGrid fit_grid(const OnsetEnvelope& e, double bpm0) {
     g.bpm = 0.5 * (lo + hi);
     const double P = g.period();
 
-    // 3) Fase: la del fundamental, afinada maximizando la suma de ataques bajo la rejilla.
+    // 3) Phase: that of the fundamental, refined by maximizing the sum of attacks under the grid.
     const double ph0 = std::fmod(-std::arg(coherence(e, 1.0 / P)) / kTwoPi * P + 10 * P, P);
-    // Un bombo es graves Y ataque de banda ancha a la vez: el producto distingue el bombo del
-    // bajo a contratiempo (solo graves) y del charles abierto (solo agudos).
+    // A kick is bass AND a broadband attack at once: the product distinguishes the kick from
+    // off-beat bass (bass only) and from an open hi-hat (treble only).
     auto phase_score = [&](double b0) {
         double s = 0;
         for (double t = b0; t <= e.duration(); t += P) {
@@ -400,19 +400,19 @@ BeatGrid fit_grid(const OnsetEnvelope& e, double bpm0) {
         }
         return s;
     };
-    // El fundamental de la banda completa puede engancharse al contratiempo: se busca en
-    // el periodo entero.
+    // The full-band fundamental can lock onto the off-beat: search the
+    // whole period.
     double b0 = ph0, bs = -1;
     for (double d = -0.5 * P; d < 0.5 * P; d += e.hop_s / 4) {
         const double c = std::fmod(ph0 + d + P, P);
         const double s = phase_score(c);
         if (s > bs) bs = s, b0 = c;
     }
-    // 4) Tiempo o contratiempo: decide la regla aprendida comparando las dos rejillas.
+    // 4) On-beat or off-beat: the learned rule decides by comparing the two grids.
     const double other = std::fmod(b0 + 0.5 * P, P);
     if (mmn::phase_score(e, other, P) > mmn::phase_score(e, b0, P)) b0 = other;
-    // 5) Cuartos de tiempo: las cuatro rejillas a P/4 compiten con la regla de cuartos; solo se
-    //    cambia si otra gana por margen claro. Después, el ataque se afina en ±P/12.
+    // 5) Quarter-beats: the four grids at P/4 compete with the quarter rule; it only
+    //    switches if another wins by a clear margin. Then the attack is refined in ±P/12.
     {
         std::array<double, 4> sc{};
         for (int j = 0; j < 4; ++j) sc[j] = mmn::quarter_score(e, std::fmod(b0 + j * 0.25 * P, P), P);
@@ -432,7 +432,7 @@ BeatGrid fit_grid(const OnsetEnvelope& e, double bpm0) {
     return g;
 }
 
-/// Fuerza media del ataque (graves + banda completa) justo bajo cada tiempo de la rejilla.
+/// Mean attack strength (bass + full band) right under each beat of the grid.
 double pulse_strength(const OnsetEnvelope& e, const BeatGrid& g) {
     double s = 0;
     long n = 0;
@@ -450,17 +450,17 @@ BeatGrid refine_grid(const OnsetEnvelope& e, double bpm0) {
     auto score_bpm = [&](double bpm) { return grid_score(e, 60.0 / bpm); };
     const double P = g.period(), b0 = g.first_beat_s;
 
-    // 4) Confianza: pico frente a la mediana de la rejilla en todo el rango de tempo.
+    // 4) Confidence: peak versus the grid median over the whole tempo range.
     std::vector<double> bg;
     for (double b = 60; b <= 200; b += 0.53) bg.push_back(score_bpm(b));
     std::nth_element(bg.begin(), bg.begin() + bg.size() / 2, bg.end());
     const double med = bg[bg.size() / 2];
     g.confidence = med > 0 ? std::max(0.0, (score_bpm(g.bpm) / med - 1.0) / 4.0) : 0.0;
 
-    // 5) Compás, con la convención de MixMeister y de los DJ: el compás 1 es el primer
-    //    tiempo con sonido de verdad. (En las 11 demos del original, todos sus puntos de
-    //    mezcla caen a múltiplos de 4 tiempos contados desde ahí.) Un tiempo "suena" si su
-    //    ataque de bombo supera la mitad de la mediana de la pista.
+    // 5) Bar, with the MixMeister and DJ convention: bar 1 is the first
+    //    beat that actually sounds. (On the original's 11 demos, all of its mix
+    //    points fall on multiples of 4 beats counted from there.) A beat "sounds" if its
+    //    kick attack exceeds half the track median.
     std::vector<double> strength;
     for (double t = b0; t <= e.duration(); t += P) {
         const double lo = interp(e.low, (t - e.low_offset_s) / e.hop_s);
@@ -481,12 +481,12 @@ BeatGrid refine_grid(const OnsetEnvelope& e, double bpm0) {
         g.last_sounding_beat = last > 0 ? static_cast<long>(last - 1) : static_cast<long>(strength.size()) - 1;
     }
 
-    // 6) Compás por el sonido, con la convención como punto de partida. Regresión softmax
-    //    sobre 7 rasgos por posición: ataque en 4 bandas, cambio armónico, novedad y salto de
-    //    nivel entre compases. Ajustada con `mmn bardiag` sobre 3492 pistas reales con su .mxm
-    //    (las que están en fase). Solo se aparta de la convención si el sonido la supera por un
-    //    margen claro. Validación cruzada: 87,0 % (convención sola: 73,3 %; la regla anterior,
-    //    de 3 rasgos y 178 pistas: 83,9 %). Rehacer con: tools/ajustar_compas.py
+    // 6) Bar from the sound, with the convention as the starting point. Softmax regression
+    //    over 7 features per position: attack in 4 bands, harmonic change, novelty, and
+    //    level jump between bars. Fitted with `mmn bardiag` on 3492 real tracks with their .mxm
+    //    (those that are in phase). It only leaves the convention if the sound beats it by a
+    //    clear margin. Cross-validation: 87.0% (convention alone: 73.3%; the previous rule,
+    //    3 features and 178 tracks: 83.9%). Redo with: tools/ajustar_compas.py
     {
         static constexpr std::array<double, 7> w{1.0281, 2.0642, 1.6384, -0.9658, 0.0170, 3.0999, -46.3705};
         constexpr double kMargin = 1.0;
@@ -504,9 +504,9 @@ MixWindows mix_windows(const BeatGrid& g, int phrase) {
     MixWindows w;
     w.phrase = phrase;
     const long f = g.first_sounding_beat;
-    w.entry_beat = f + ((g.downbeat - f) % 4 + 4) % 4;  // primer compás que suena
+    w.entry_beat = f + ((g.downbeat - f) % 4 + 4) % 4;  // first sounding bar
     const long room = g.last_sounding_beat + 4 - w.entry_beat;
-    const long phrases = std::max(2L, room / phrase);   // al menos entrada y salida
+    const long phrases = std::max(2L, room / phrase);   // at least entry and exit
     w.exit_beat = w.entry_beat + (phrases - 1) * phrase;
     return w;
 }
@@ -515,10 +515,10 @@ std::vector<LevelCandidate> level_candidates(const OnsetEnvelope& e, const std::
                                              const TempoOptions& opt) {
     std::vector<LevelCandidate> out;
     if (cands.empty()) return out;
-    // Solo la familia del mejor candidato: el pulso decide el nivel, no el tempo. (Con
-    // semicorcheas densas cualquier rejilla encuentra ataques; dejarle elegir entre tempos sin
-    // relación convertía 132 en 105.) Con 3:2 y 2:3: las corcheas de un 174 hacen que la
-    // autocorrelación prefiera 116.
+    // Only the family of the best candidate: the pulse decides the level, not the tempo. (With
+    // dense sixteenths any grid finds attacks; letting it choose among unrelated tempos
+    // turned 132 into 105.) With 3:2 and 2:3: the eighths of a 174 make
+    // autocorrelation prefer 116.
     const double top = cands.front().bpm;
     std::vector<double> levels;
     auto add = [&](double b) {
@@ -554,10 +554,10 @@ RhythmAnalysis analyze_rhythm(std::span<const float> mono, int sr, const TempoOp
     a.env = onset_envelope(mono, sr);
     a.candidates = tempo_candidates(a.env, opt);
     if (a.candidates.empty()) return a;
-    // Nivel métrico: regresión softmax sobre los rasgos de level_candidates(), ajustada con
-    // `mmn leveldiag` sobre 209 pistas reales con su .mxm. Validación cruzada: 99,5 % (la regla
-    // anterior, pulso × prior centrado en 120, daba 98,6 %). Rehacer: tools/ajustar_nivel.py.
-    // Lectura: manda la coherencia de la rejilla; x² penaliza alejarse de 120 BPM.
+    // Metric level: softmax regression over the features of level_candidates(), fitted with
+    // `mmn leveldiag` on 209 real tracks with their .mxm. Cross-validation: 99.5% (the previous
+    // rule, pulse × prior centered on 120, gave 98.6%). Redo: tools/ajustar_nivel.py.
+    // Reading: grid coherence decides; x² penalizes moving away from 120 BPM.
     static constexpr std::array<double, kLevelFeatures> w{0.2627, 0.0144, 1.9306, -1.5359, -7.8035, 0.0965};
     double best_score = -1e300, best_bpm = a.candidates.front().bpm;
     for (const auto& c : level_candidates(a.env, a.candidates, opt)) {

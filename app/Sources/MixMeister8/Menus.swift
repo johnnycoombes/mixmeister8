@@ -1,6 +1,6 @@
 import AppKit
 
-/// Descripción de un menú tal como sale del nib de MixMeister (ver Generated/MenuSpec.swift).
+/// Description of a menu as it comes from the MixMeister nib (see Generated/MenuSpec.swift).
 struct MenuSpec {
     enum Mod { case cmd, shift, opt, ctrl }
     indirect enum Entry {
@@ -11,8 +11,8 @@ struct MenuSpec {
     let entries: [Entry]
     init(_ title: String, _ entries: [Entry]) { self.title = title; self.entries = entries }
 
-    /// Construye el NSMenu. Las acciones van por la cadena de respuesta (target nil): un ítem cuya
-    /// acción aún no implementa nadie sale desactivado, como en cualquier app de Mac.
+    /// Builds the NSMenu. Actions go through the responder chain (target nil): an item whose
+    /// action nobody implements yet appears disabled, as in any Mac app.
     func build(target: AnyObject? = nil) -> NSMenu {
         let menu = NSMenu(title: title)
         for e in entries {
@@ -42,7 +42,7 @@ struct MenuSpec {
 }
 
 enum MenuTags {
-    // Tools → acciones que el nib despacha por handleMenuItem: con estas etiquetas.
+    // Tools → actions the nib dispatches through handleMenuItem: with these tags.
     static let addToCategory = 2001, removeFromCategory = 2002, findSimilar = 2003
     static let volume = 2101, treble = 2102, mid = 2103, bass = 2104, label = 2105, effectParam = 2106
     static let loopStart = 2107, loopEnd = 2108, split = 2109, reverse = 2110

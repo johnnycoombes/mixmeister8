@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Ajusta los pesos de phase_score() a partir de `mmn phasediag` sobre una biblioteca.
+"""Fit the phase_score() weights from `mmn phasediag` over a library.
 
-Entrada: TSV con dos líneas por pista (fase de MixMeister = 0, contratiempo = 1):
-    nombre  fase  coincide  48 flujos  48 caídas
-Salida: los 8 pesos para src/analysis/rhythm.cpp y el acierto en validación cruzada.
+Input: TSV with two lines per track (MixMeister phase = 0, off-beat = 1):
+    name  phase  match  48 fluxes  48 decays
+Output: the 8 weights for src/analysis/rhythm.cpp and cross-validation accuracy.
 
-Uso: python3 tools/ajustar_fase.py fase-rasgos.tsv
-Requiere numpy.
+Usage: python3 tools/ajustar_fase.py fase-rasgos.tsv
+Requires numpy.
 """
 import csv
 import sys
@@ -33,7 +33,7 @@ def grouped(flux, decay):
 
 
 def fit(d, l2=1.0, iters=3000, lr=1.0):
-    """Logística sin sesgo sobre diferencias antisimétricas: p = σ(w·(x_tiempo − x_contratiempo))."""
+    """Unbiased logistic regression on antisymmetric differences: p = σ(w·(x_beat − x_offbeat))."""
     X = np.vstack([d, -d])
     y = np.r_[np.ones(len(d)), np.zeros(len(d))]
     mu = np.abs(X).mean(0) + 1e-9
@@ -55,9 +55,9 @@ def main(path):
         tr = np.setdiff1d(idx, te)
         acc.append(np.mean(diff[te] @ fit(diff[tr]) > 0))
     w = fit(diff)
-    print(f"pistas: {len(names)}")
-    print(f"validación cruzada 10 partes: {np.mean(acc):.3f} ± {np.std(acc):.3f}")
-    print("pesos: {" + ", ".join(f"{v:.4f}" for v in w) + "}")
+    print(f"tracks: {len(names)}")
+    print(f"10-fold cross-validation: {np.mean(acc):.3f} ± {np.std(acc):.3f}")
+    print("weights: {" + ", ".join(f"{v:.4f}" for v in w) + "}")
 
 
 if __name__ == "__main__":

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Ajusta los pesos de quarter_score() a partir de `mmn phasediag4` sobre una biblioteca.
+"""Fit the quarter_score() weights from `mmn phasediag4` over a library.
 
-Entrada: TSV de `mmn phasediag4`, 4 líneas por pista (j = 0..3, cuartos de tiempo desde el
-tiempo de MixMeister): nombre  j  nuestra_rejilla_aquí(0/1)  bombo  48 × flujo  48 × caída.
-Rasgos por posición: los 8 de phase_features (flujo y caída medios en 4 grupos de bandas:
-< 90 Hz, 90-250, 250-2k, > 2k) y el bombo. Modelo: softmax sobre las 4 posiciones con pesos
-compartidos; la regla del motor solo cambia la posición elegida si otra gana por `margen`.
+Input: TSV from `mmn phasediag4`, 4 lines per track (j = 0..3, quarter-beats from the
+MixMeister beat): name  j  our_grid_here(0/1)  kick  48 × flux  48 × decay.
+Features per position: the 8 from phase_features (mean flux and decay in 4 band groups:
+< 90 Hz, 90-250, 250-2k, > 2k) and the kick. Model: softmax over the 4 positions with
+shared weights; the engine rule only changes the chosen position if another wins by `margin`.
 
-Uso: python3 tools/ajustar_fase4.py diag-phasediag4.tsv
+Usage: python3 tools/ajustar_fase4.py diag-phasediag4.tsv
 """
 import csv
 import sys
@@ -48,7 +48,7 @@ def fit(X, l2=1.0, iters=1500, lr=0.5):
         s -= s.max(1, keepdims=True)
         p = np.exp(s)
         p /= p.sum(1, keepdims=True)
-        g = (p[:, :, None] * Z).sum(1) - Z[:, 0]   # la posición 0 es siempre la de MixMeister
+        g = (p[:, :, None] * Z).sum(1) - Z[:, 0]   # position 0 is always MixMeister's
         w -= lr * (g.mean(0) + l2 * w / n)
     return w / mu
 
@@ -64,8 +64,8 @@ def main(path):
     names, mine, X = load(path)
     N = len(names)
     cur = mine.argmax(1)
-    print(f"pistas: {N}")
-    print(f"rejilla actual en la posición de MixMeister: {np.mean(cur == 0):.4f}")
+    print(f"tracks: {N}")
+    print(f"current grid at MixMeister's position: {np.mean(cur == 0):.4f}")
     idx = np.random.default_rng(0).permutation(N)
     for margin in (0, 0.25, 0.5, 1.0):
         hit = np.zeros(N, bool)
@@ -74,9 +74,9 @@ def main(path):
             te[idx[k::10]] = True
             w = fit(X[~te])
             hit[te] = rule(X[te], w, cur[te], margin) == 0
-        print(f"margen {margin}: validación cruzada {hit.mean():.4f}")
+        print(f"margin {margin}: cross-validation {hit.mean():.4f}")
     w = fit(X)
-    print("pesos: {" + ", ".join(f"{v:.4f}" for v in w) + "}")
+    print("weights: {" + ", ".join(f"{v:.4f}" for v in w) + "}")
 
 
 if __name__ == "__main__":

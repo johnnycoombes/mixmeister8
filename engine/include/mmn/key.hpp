@@ -1,4 +1,4 @@
-// mmn/key.hpp — tonalidad global: cromagrama, perfiles y notación Camelot.
+// mmn/key.hpp — global key: chromagram, profiles, and Camelot notation.
 #pragma once
 #include <array>
 #include <span>
@@ -6,38 +6,38 @@
 
 namespace mmn {
 
-using Chroma = std::array<double, 12>;  ///< energía por clase de altura, C = 0 … B = 11
+using Chroma = std::array<double, 12>;  ///< energy per pitch class, C = 0 … B = 11
 
-/// Cromagrama medio de toda la pista. FFT de ~186 ms, 65 Hz - 4 kHz, amplitud log, cada
-/// bin repartido entre las dos clases de altura más cercanas (A4 = 440 Hz). Normalizado a
-/// máx 1.
+/// Mean chromagram of the whole track. FFT of ~186 ms, 65 Hz - 4 kHz, log amplitude, each
+/// bin split between the two nearest pitch classes (A4 = 440 Hz). Normalized to
+/// max 1.
 Chroma chromagram(std::span<const float> mono, int sample_rate);
 
-/// Perfiles de tonalidad: peso de cada grado (0 = tónica) en mayor y en menor.
+/// Key profiles: weight of each degree (0 = tonic) in major and in minor.
 struct KeyProfiles {
     Chroma major{}, minor{};
 };
 KeyProfiles profiles_krumhansl();  ///< Krumhansl & Kessler (1982)
 KeyProfiles profiles_temperley();  ///< Temperley (1999)
-KeyProfiles profiles_giantsteps(); ///< aprendidos de GiantSteps Key (música electrónica)
-KeyProfiles profiles_default();    ///< los que usa el motor: profiles_giantsteps()
+KeyProfiles profiles_giantsteps(); ///< learned from GiantSteps Key (electronic music)
+KeyProfiles profiles_default();    ///< the ones the engine uses: profiles_giantsteps()
 
 struct Key {
     int tonic = 0;        ///< 0 = C … 11 = B
     bool minor = false;
-    double score = 0;     ///< correlación con el perfil ganador
-    double margin = 0;    ///< ventaja sobre la segunda tonalidad: confianza
+    double score = 0;     ///< correlation with the winning profile
+    double margin = 0;    ///< lead over the second key: confidence
     [[nodiscard]] std::string name() const;     ///< "A minor", "F# major"
     [[nodiscard]] std::string camelot() const;  ///< "8A", "2B"
 };
 
-/// Tonalidad por correlación del cromagrama con los 24 perfiles rotados.
+/// Key by correlating the chromagram with the 24 rotated profiles.
 Key estimate_key(const Chroma& c, const KeyProfiles& p = profiles_default());
 
-/// Lee "C minor", "F# major", "Bb minor"… (formato de GiantSteps). tonic = -1 si no puede.
+/// Parses "C minor", "F# major", "Bb minor"… (GiantSteps format). tonic = -1 if it cannot.
 Key parse_key(const std::string& s);
 
-/// Puntuación MIREX: 1 igual; 0,5 quinta (mismo modo, ±7 semitonos); 0,3 relativa; 0,2 paralela.
+/// MIREX score: 1 equal; 0.5 fifth (same mode, ±7 semitones); 0.3 relative; 0.2 parallel.
 double mirex_score(const Key& estimated, const Key& reference);
 
 }  // namespace mmn

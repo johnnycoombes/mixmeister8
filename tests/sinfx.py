@@ -1,4 +1,4 @@
-# Copia una .mmp quitando los efectos de las pistas (LIST TKEL) y sus marcadores; el master queda igual. Uso: sinfx.py in out
+# Copy a .mmp removing track effects (LIST TKEL) and their markers; the master stays the same. Usage: sinfx.py in out
 import struct, sys
 b = open(sys.argv[1], 'rb').read()
 def rebuild(off, end):

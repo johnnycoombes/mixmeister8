@@ -6,15 +6,15 @@ extension NSPasteboard.PasteboardType {
     static let mm8Effect = NSPasteboard.PasteboardType("es.mixmeister8.effect")
 }
 
-/// Knob del rack (como los del original: aro verde con el valor, nombre y valor con su unidad).
-/// Arrastrar arriba/abajo cambia el valor (con ⇧, fino); doble clic vuelve al valor por defecto.
+/// Rack knob (like the original: green ring with the value, name and value with its unit).
+/// Drag up/down changes the value (with ⇧, fine); double-click returns to the default.
 final class KnobView: NSView {
     var value: Double = 0 { didSet { needsDisplay = true } }
     var name = ""
     var defaultValue: Double = 0
     var text: (Double) -> String = { String(format: "%.2f", $0) }
-    var onChange: ((Double, Bool) -> Void)?          // (valor, terminado)
-    var tracked = false { didSet { needsDisplay = true } }   // es el parámetro de los marcadores
+    var onChange: ((Double, Bool) -> Void)?          // (value, finished)
+    var tracked = false { didSet { needsDisplay = true } }   // this is the marker parameter
     private var dragStart: (y: CGFloat, v: Double)?
 
     static let size = NSSize(width: 96, height: 32)
@@ -63,7 +63,7 @@ final class KnobView: NSView {
     }
 }
 
-/// Un efecto en el rack: barra de título (Enable/Bypass + nombre) y sus knobs en dos filas.
+/// One effect in the rack: title bar (Enable/Bypass + name) and its knobs in two rows.
 final class RackModule: NSView {
     let effect: PLEffect
     let resolved: FxCatalog.Resolved
@@ -101,23 +101,23 @@ final class RackModule: NSView {
         enable.layer?.backgroundColor = (on ? Theme.accent : Theme.gridStrong).cgColor
     }
 
-    /// Parámetros que muestra: los del efecto (propios o del Audio Unit) o, si es un efecto del
-    /// original sin equivalente exacto, sus valores guardados tal cual (los 12 primeros).
+    /// Parameters shown: the effect’s (built-in or Audio Unit) or, if it is an original
+    /// effect with no exact equivalent, its stored values as-is (the first 12).
     var shownParams: [(name: String, def: Double, text: (Double) -> String)] {
         if resolved.native, let t = resolved.type {
             return t.params.prefix(18).map { p in (p.name, p.defNorm, { p.text($0) }) }
         }
-        // Un AIR del original: sus parámetros con sus nombres (valores del bloque, 0–100 %).
+        // An original AIR: its parameters with their names (block values, 0–100%).
         if let n = AirEffects.paramNames(effect) {
             return n.enumerated().map { ($0.element, 0.5, AirEffects.text(effect, $0.offset)) }
         }
         return effect.params.prefix(12).indices.map { i in ("Param \(i + 1)", 0.5, { String(format: "%.0f %%", $0 * 100) }) }
     }
-    /// Dónde empiezan los parámetros en `effect.params` (en los AIR, tras la cabecera del bloque).
+    /// Where parameters start in `effect.params` (for AIRs, after the block header).
     var paramOffset: Int { !resolved.native && AirEffects.paramNames(effect) != nil ? AirEffects.offset : 0 }
 
-    /// Mandos por columnas, de arriba abajo en dos filas, como el rack del original (AIR Distortion:
-    /// Mode/Pre-Shape, Drive/Threshold…, el mismo orden que su desplegable de parámetros).
+    /// Controls by columns, top to bottom in two rows, like the original rack (AIR Distortion:
+    /// Mode/Pre-Shape, Drive/Threshold…, the same order as its parameter popup).
     func layoutKnobs() {
         let ps = shownParams
         let cols = max(1, (ps.count + 1) / 2)
@@ -138,7 +138,7 @@ final class RackModule: NSView {
     var title: String {
         if resolved.native { return effect.name }
         if let t = resolved.type { return "\(effect.name)  →  \(t.name)" }
-        return "\(effect.name)  (sin equivalente)"
+        return "\(effect.name)  (no equivalent)"
     }
 
     override func draw(_ r: NSRect) {
@@ -159,8 +159,8 @@ final class RackModule: NSView {
     @objc private func deleteMe() { onDelete?() }
 }
 
-/// Effects Rack (panel inferior): a la izquierda, de quién es el rack (Master Output o la pista),
-/// el efecto y el parámetro que se sigue con marcadores y los botones; a la derecha, los efectos.
+/// Effects Rack (bottom pane): on the left, whose rack it is (Master Output or the track),
+/// the effect and parameter followed with markers and the buttons; on the right, the effects.
 final class EffectsRackView: NSView {
     private let titleLabel = label("Master Output", size: 11, weight: .semibold)
     private let effectPopup = NSPopUpButton()
@@ -169,7 +169,7 @@ final class EffectsRackView: NSView {
     private let scroll = NSScrollView()
     private var modules: [RackModule] = []
     private var panels: [UInt32: NSWindow] = [:]
-    /// Pista del rack (nil = Master Output).
+    /// Rack track (nil = Master Output).
     private(set) var target: Int?
     private(set) var selectedSlot: UInt32?
     private var lastRecord: [UInt32: Double] = [:]
@@ -244,7 +244,7 @@ final class EffectsRackView: NSView {
         } else { titleLabel.stringValue = "Master Output" }
         let fx = effects
         if selectedSlot == nil || !fx.contains(where: { $0.slot == selectedSlot }) { selectedSlot = fx.first?.slot }
-        // Si solo cambiaron valores, se actualizan los knobs (no se rehace: no corta un arrastre).
+        // If only values changed, knobs are updated (not rebuilt: a drag is not interrupted).
         let key = "\(target ?? -1)|" + fx.map { "\($0.slot):\($0.plugin_id):\($0.params.count)" }.joined(separator: ",")
         if key == structure {
             for (m, e) in zip(modules, fx) {
@@ -319,7 +319,7 @@ final class EffectsRackView: NSView {
     }
     @objc private func paramChosen() { syncTracked() }
 
-    /// El parámetro elegido es el que se ve (y se graba) con marcadores en la línea de tiempo.
+    /// The chosen parameter is the one shown (and recorded) with markers on the timeline.
     private func syncTracked() {
         let s = Session.shared
         let new: Session.TrackedParam?
@@ -335,7 +335,7 @@ final class EffectsRackView: NSView {
         for m in modules { for (i, k) in m.knobs.enumerated() { k.tracked = tp?.slot == m.effect.slot && tp?.param == i } }
     }
 
-    // MARK: Cambios
+    // MARK: Changes
 
     private func editEffect(_ name: String, slot: UInt32, coalesce: Bool = false, _ f: @escaping (inout PLEffect) -> Void) {
         let tgt = target
@@ -345,15 +345,15 @@ final class EffectsRackView: NSView {
         }
     }
 
-    /// `param`: número de parámetro (el de los marcadores); `index`: dónde va en `params` (en los AIR,
-    /// tras la cabecera del bloque).
+    /// `param`: parameter number (the marker one); `index`: where it sits in `params` (for AIRs,
+    /// after the block header).
     private func knobChanged(slot: UInt32, param: Int, index: Int, value: Double, done: Bool) {
         if selectedSlot != slot { select(slot) }
         editEffect("Effect Parameter", slot: slot, coalesce: true) { e in
             while e.params.count <= index { e.params.append(0) }
             e.params[index] = value
         }
-        // Grabación: con la mezcla sonando, mover el parámetro que se sigue deja marcadores.
+        // Recording: with the mix playing, moving the followed parameter leaves markers.
         let s = Session.shared, p = Player.shared
         guard p.isPlaying, let t = target, let tp = s.trackedParam, tp.track == t, tp.slot == slot, tp.param == param,
               let item = s.layout.items.first(where: { $0.index == t }) else { return }
@@ -399,7 +399,7 @@ final class EffectsRackView: NSView {
         }
     }
 
-    // MARK: Panel de control del efecto (la interfaz del Audio Unit)
+    // MARK: Effect control panel (the Audio Unit interface)
 
     @objc private func showPanel() {
         guard let slot = selectedSlot, let e = effects.first(where: { $0.slot == slot }) else { return }
@@ -422,7 +422,7 @@ final class EffectsRackView: NSView {
             NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self] _ in
                 self?.panels[slot] = nil
                 guard r.native else { return }
-                // Lo tocado en el panel pasa a la lista.
+                // What was changed in the panel is written back to the playlist.
                 let vals = t.params.map { FxHost.read(t, $0, from: node) }
                 Session.shared.mutateLight("Effect Control Panel") { d in
                     func upd(_ x: inout PLEffect) { for (i, v) in vals.enumerated() { if let v { while x.params.count <= i { x.params.append(0) }; x.params[i] = v } } }
@@ -445,7 +445,7 @@ final class EffectsRackView: NSView {
     }
 }
 
-/// Fondo del rack: recibe efectos arrastrados desde la lista y la tecla Supr.
+/// Rack background: receives effects dragged from the list and the Delete key.
 final class RackContent: NSView {
     weak var rack: EffectsRackView?
     override var isFlipped: Bool { true }
@@ -458,7 +458,7 @@ final class RackContent: NSView {
     override func draw(_ r: NSRect) {
         Theme.panel.setFill(); r.fill()
         if subviews.isEmpty {
-            ("Arrastra un efecto aquí o a una pista (View › Effects)" as NSString).draw(at: NSPoint(x: 14, y: 14),
+            ("Drag an effect here or onto a track (View › Effects)" as NSString).draw(at: NSPoint(x: 14, y: 14),
                                                                                     withAttributes: [.font: Theme.font(11), .foregroundColor: Theme.textDim])
         }
     }
@@ -474,12 +474,12 @@ final class RackContent: NSView {
 }
 
 enum EffectsActions {
-    /// Añade un efecto a una pista (o al master si `toTrack` es nil) y enseña el rack.
+    /// Adds an effect to a track (or to the master if `toTrack` is nil) and shows the rack.
     @discardableResult
-    /// `range`: tramo de la mezcla (segundos) si el efecto se suelta sobre una parte resaltada de la pista.
-    /// Como MixMeister 7.8: el efecto se añade desactivado (flags bit 0) y cuatro Effects Parameter
-    /// Markers de Enable/Bypass lo encienden solo en el tramo — 0 y 1 al principio, 1 y 0 al final
-    /// (comprobado en el original, experimento exp-tramo.mmp).
+    /// `range`: mix range (seconds) if the effect is dropped on a highlighted part of the track.
+    /// As in MixMeister 7.8: the effect is added disabled (flags bit 0) and four Enable/Bypass
+    /// Effects Parameter Markers turn it on only in the range — 0 and 1 at the start, 1 and 0 at the end
+    /// (checked in the original, experiment exp-tramo.mmp).
     static func add(named listName: String, toTrack t: Int?, range: (Double, Double)? = nil) -> Bool {
         guard let type = FxCatalog.all.first(where: { $0.listName == listName }) else { return false }
         let s = Session.shared
@@ -492,7 +492,7 @@ enum EffectsActions {
             }
             let flag = UInt32(e.slot) << 12 | 0xFFF
             let pa = src(max(a, item.mixStart)), pb = src(min(b, item.mixEnd))
-            // El segundo de cada par, 2 µs después (así los guarda el original: 34,302041 / 34,302043 s).
+            // The second of each pair, 2 µs later (that is how the original stores them: 34.302041 / 34.302043 s).
             marks = [(pa, 0.0), (pa + 2, 1.0), (pb, 1.0), (pb + 2, 0.0)].map { PLMarker(type: MarkerKind.effectParam, pos_us: $0.0, flag: flag, value: $0.1) }
             e.flags |= 1
         }
@@ -500,7 +500,7 @@ enum EffectsActions {
             if let t, t < d.tracks.count {
                 d.tracks[t].effects.append(e)
                 d.tracks[t].layer.append(contentsOf: marks.map { .marker($0) })
-                // TRKH +48/+52: el efecto recién puesto y su Enable/Bypass son lo que se ve (como el original).
+                // TRKH +48/+52: the newly added effect and its Enable/Bypass are what is shown (as in the original).
                 d.tracks[t].fx_view_slot = Int32(e.slot); d.tracks[t].fx_view_param = 0xFFF
             } else { d.master_effects.append(e) }
         }
@@ -511,8 +511,8 @@ enum EffectsActions {
     }
 }
 
-/// Lista de efectos disponibles (pestaña Effects de la biblioteca): «Nombre - Fabricante», como el
-/// original. Se arrastran a una pista, al fondo de la línea de tiempo (master) o al rack.
+/// List of available effects (library Effects tab): “Name - Manufacturer”, as in the
+/// original. They are dragged onto a track, the timeline background (master), or the rack.
 final class EffectsListView: NSScrollView, NSTableViewDataSource, NSTableViewDelegate {
     let table = NSTableView()
     private let types = FxCatalog.all
@@ -555,7 +555,7 @@ final class EffectsListView: NSScrollView, NSTableViewDataSource, NSTableViewDel
         p.setString(types[row].listName, forType: .mm8Effect)
         return p
     }
-    /// Doble clic: a la pista seleccionada (o al master).
+    /// Double-click: onto the selected track (or the master).
     @objc private func doubleClicked() {
         let r = table.clickedRow
         guard r >= 0, r < types.count else { return }

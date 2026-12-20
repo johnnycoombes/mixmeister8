@@ -8,7 +8,7 @@ extension Notification.Name {
     static let playerState = Notification.Name("mm8.playerState")
 }
 
-/// Registro de diagnóstico: ~/Library/Logs/MixMeister 8.log
+/// Diagnostic log: ~/Library/Logs/MixMeister 8.log
 enum Log {
     static let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/MixMeister 8.log")
     private static let q = DispatchQueue(label: "mm8.log")
@@ -21,38 +21,38 @@ enum Log {
     }
 }
 
-/// La mezcla como grafo de audio: por pista, reproductor → [cambio de tempo sin cambio de tono] →
-/// [ecualizador de 3 bandas] → ganancia sin escalones → efectos → mezclador → efectos del master →
-/// limitador → salida. Lo usan igual la reproducción en directo y la exportación (fichero o CD), así
-/// que lo que se exporta es exactamente lo que se oye.
+/// The mix as an audio graph: per track, player → [tempo change without pitch change] →
+/// [3-band equalizer] → click-free gain → effects → mixer → master effects →
+/// limiter → output. Live playback and export (file or CD) use it the same way, so
+/// what is exported is exactly what is heard.
 ///
-/// Calidad: una pista que suena a su tempo y en su tono no pasa por el cambio de tempo, y sin
-/// marcadores de EQ no pasa por el ecualizador; a 0 dB la ganancia no la toca y el limitador solo
-/// actúa por encima de −0,3 dBFS: la pista llega a la salida idéntica bit a bit.
+/// Quality: a track playing at its own tempo and pitch does not go through the tempo changer, and with no
+/// EQ markers it does not go through the equalizer; at 0 dB gain does not touch it and the limiter only
+/// acts above −0.3 dBFS: the track reaches the output bit-identical.
 final class MixGraph {
     struct Chain {
         let index: Int
         let player = AVAudioPlayerNode()
-        var pitch: AVAudioUnitTimePitch?          // solo si la pista cambia de tempo o de tono
-        var eq: AVAudioUnitEQ?                     // solo si tiene marcadores de EQ
-        var gain: AVAudioUnitEffect?               // volumen sin escalones (DSP del motor)
+        var pitch: AVAudioUnitTimePitch?          // only if the track changes tempo or pitch
+        var eq: AVAudioUnitEQ?                     // only if it has EQ markers
+        var gain: AVAudioUnitEffect?               // click-free volume (engine DSP)
         var gainParam: AUParameter?
         let file: AVAudioFile
         let item: MixLayout.Item
-        let volume: [(t: Double, db: Double)]      // por posición en el audio (s)
+        let volume: [(t: Double, db: Double)]      // by position in the audio (s)
         let bass: [(t: Double, db: Double)], mid: [(t: Double, db: Double)], treble: [(t: Double, db: Double)]
         var fx: [FxSlot] = []
         let sync = Sync()
-        /// Muestras que hay que restar a una posición de la lista (línea de tiempo de MixMeister 7.8)
-        /// para leerla en el fichero con AVAudioFile (los MP3 difieren; ver Engine.mmOffset).
+        /// Samples to subtract from a playlist position (MixMeister 7.8 timeline)
+        /// to read it in the file with AVAudioFile (MP3s differ; see Engine.mmOffset).
         var lead: AVAudioFramePosition = 0
     }
-    /// Sincronía del cambio de tempo. AUNewTimePitch avanza por saltos de entrada enteros de
-    /// 4096/overlap muestras, así que la velocidad real es round(H·v)/H y una pista con el tempo
-    /// cambiado se iba desplazando (medido: 0,98 → +0,047 %, 1,0417 → −0,063 %, 1,10 → −0,036 %;
-    /// hasta 150 ms en 5 minutos). Se lleva la cuenta del audio que consume de verdad (con ese
-    /// modelo) frente a donde debe ir, y en cada bloque se pide la velocidad que lo corrige: alterna
-    /// entre los dos saltos vecinos y el desfase queda por debajo de un salto (~3 ms).
+    /// Tempo-change sync. AUNewTimePitch advances by whole input hops of
+    /// 4096/overlap samples, so the real rate is round(H·v)/H and a track with changed tempo
+    /// drifted (measured: 0.98 → +0.047 %, 1.0417 → −0.063 %, 1.10 → −0.036 %;
+    /// up to 150 ms in 5 minutes). The audio it actually consumes is counted (with that
+    /// model) against where it should be, and each block requests the rate that corrects it: it alternates
+    /// between the two neighboring hops and the offset stays below one hop (~3 ms).
     final class Sync { var from = 0.0, idle = 0.0, accNow = 0.0, idleRate = 1.0, consumed = 0.0, lastMix = Double.nan, lastRate = 1.0, hop = 256.0 }
     static var servo = !CommandLine.arguments.contains("--noservo")
     private func expected(_ c: Chain, at t: Double) -> Double {
@@ -60,9 +60,9 @@ final class MixGraph {
         if t >= item.mixStart { return s.idle + (item.toSource(t) - s.accNow) }
         return max(0, s.idle - (item.mixStart - t) * s.idleRate)
     }
-    /// Velocidad real de AUNewTimePitch para una velocidad pedida.
+    /// Real AUNewTimePitch rate for a requested rate.
     static func effectiveRate(_ r: Double, hop: Double) -> Double { (r * hop).rounded() / hop }
-    /// Un efecto conectado: su nodo y su automatización (marcadores 0x08000000 de la pista).
+    /// A connected effect: its node and its automation (track markers 0x08000000).
     final class FxSlot {
         let slot: UInt32
         let node: AVAudioUnitEffect
@@ -76,21 +76,21 @@ final class MixGraph {
     }
     let engine: AVAudioEngine
     private(set) var chains: [Chain] = []
-    /// Limitador del master (DSP del motor, con anticipación de 1,5 ms): por debajo de −0,3 dBFS no
-    /// toca el audio; evita que los solapes saturen.
+    /// Master limiter (engine DSP, 1.5 ms lookahead): below −0.3 dBFS it does not
+    /// touch the audio; it keeps overlaps from clipping.
     private let limiter = AVAudioUnitEffect(audioComponentDescription: FxCatalog.dspDescription(MMN_FX_LIMITER))
-    /// Salida final (tras el limitador): lo que se graba con Record Mix.
+    /// Final output (after the limiter): what Record Mix records.
     var outputTapNode: AVAudioNode { limiter }
-    /// Retardo del limitador en muestras (la exportación lo descuenta).
+    /// Limiter delay in samples (export subtracts it).
     var latencyFrames: Int { master ? 66 : 0 }
-    /// Solo una pista (exportación en paralelo: una pista por motor) y sin la sección del master.
+    /// Only one track (parallel export: one track per engine) and without the master section.
     let only: Int?
     let master: Bool
     let layout: MixLayout
     private(set) var doc: PLDocument
     private var masterFx: [FxSlot] = []
-    /// De dónde salen los nodos de efecto: en directo, del FxPool (persisten entre reproducciones
-    /// y el panel de control actúa sobre ellos); al exportar, nodos nuevos.
+    /// Where effect nodes come from: live, from FxPool (they persist between playbacks
+    /// and the control panel acts on them); on export, new nodes.
     let fxNode: (PLEffect, FxType) -> AVAudioUnitEffect?
 
     init(engine: AVAudioEngine, layout: MixLayout, doc: PLDocument, only: Int? = nil, master: Bool = true,
@@ -117,33 +117,33 @@ final class MixGraph {
                 byParam[Int(m.flag & 0xFFF), default: []].append((Double(m.pos_us) * 1e-6, m.value))
             }
             s.auto = byParam.map { ($0.key, $0.value.stableSorted { $0.t < $1.t }) }
-            if !s.auto.isEmpty { Log.write("efecto \(s.type.name) instancia \(s.slot) (\(s.resolved.native ? "propio" : "sustituto")): automatización " + s.auto.map { "p\($0.param)×\($0.env.count)" }.joined(separator: " ")) }
+            if !s.auto.isEmpty { Log.write("effect \(s.type.name) instance \(s.slot) (\(s.resolved.native ? "native" : "substitute")): automation " + s.auto.map { "p\($0.param)×\($0.env.count)" }.joined(separator: " ")) }
         }
     }
 
-    /// Crea las cadenas de las pistas que aún suenan después de `from`. Devuelve cuántas.
+    /// Creates chains for tracks still playing after `from`. Returns how many.
     @discardableResult
     func build(from: Double, audioPath: @escaping (Int) -> String?, horizon: Double? = nil) -> Int {
         pendingPath = audioPath
         for item in layout.items where item.mixEnd > from && !item.segments.isEmpty && (only == nil || only == item.index) {
-            // En directo solo se montan las pistas que entran pronto; las demás, al acercarse (extend).
+            // Live, only tracks that enter soon are mounted; the rest, as they approach (extend).
             if let h = horizon, item.mixStart > from + h { pending.append(item); continue }
             if let c = makeChain(item, audioPath: audioPath) { chains.append(c) }
         }
         return finishBuild()
     }
 
-    // MARK: Montaje por pistas (en directo, solo las cercanas al cursor)
+    // MARK: Per-track mount (live, only those near the cursor)
 
     private var pending: [MixLayout.Item] = []
     private var pendingPath: ((Int) -> String?)?
-    /// Pistas montadas ahora mismo (diagnóstico).
+    /// Tracks mounted right now (diagnostics).
     var chainCount: Int { chains.count }
     var hasAudio: Bool { !chains.isEmpty || !pending.isEmpty }
 
-    /// Monta las pistas que entran en los próximos `lead` s y desmonta las que acabaron hace más de
-    /// 8 s (para que suenen las colas de los efectos). `startAt` da el instante de la mezcla y el
-    /// tiempo de reloj en que puede arrancar un reproductor nuevo.
+    /// Mounts tracks that enter in the next `lead` s and unmounts those that ended more than
+    /// 8 s ago (so effect tails can play). `startAt` gives the mix instant and the
+    /// clock time when a new player can start.
     func extend(at mix: Double, lead: Double = 20, startAt: () -> (mix: Double, when: AVAudioTime)) {
         let ready = pending.filter { $0.mixStart < mix + lead }
         if !ready.isEmpty, let path = pendingPath {
@@ -154,7 +154,7 @@ final class MixGraph {
                 scheduleChain(c, from: s.mix)
                 c.player.play(at: s.when)
                 chains.append(c)
-                Log.write(String(format: "montada pista %d (entra en %.1f s; %d montadas)", item.index + 1, item.mixStart, chains.count))
+                Log.write(String(format: "mounted track %d (enters at %.1f s; %d mounted)", item.index + 1, item.mixStart, chains.count))
             }
         }
         let done = chains.filter { mix > $0.item.mixEnd + 8 }
@@ -182,7 +182,7 @@ final class MixGraph {
             c.lead = Engine.mmOffset(path, rate: file.processingFormat.sampleRate)
             c.fx = makeSlots(t.effects)
             Self.automation(t, c.fx)
-            // ¿Suena siempre a su tempo y en su tono? Entonces no hace falta el cambio de tempo.
+            // Does it always play at its own tempo and pitch? Then the tempo changer is not needed.
             let constantRate = !item.overlay && t.markers(MarkerKind.tempo).isEmpty
                 && abs(MixLayout.ownTempo(t) - MixLayout.audioTempo(t)) < 1e-6 && t.key_semitones == 0
             if !constantRate || Self.forceTimePitch {
@@ -204,7 +204,7 @@ final class MixGraph {
             c.gain = g
             c.gainParam = g.auAudioUnit.parameterTree?.parameter(withAddress: 0)
             let fmt = file.processingFormat
-            // reproductor → [tempo] → [EQ] → ganancia → efectos (de izquierda a derecha) → mezclador
+            // player → [tempo] → [EQ] → gain → effects (left to right) → mixer
             var last: AVAudioNode = c.player
             engine.attach(c.player)
             for n in [c.pitch, c.eq, c.gain].compactMap({ $0 as AVAudioNode? }) + c.fx.map(\.node) {
@@ -216,7 +216,7 @@ final class MixGraph {
             return c
     }
 
-    /// Exportación normalizada: ganancia antes del limitador y su techo (dBFS).
+    /// Normalized export: gain before the limiter and its ceiling (dBFS).
     static var exportPreGainDB = 0.0
     static var exportCeilingDB: Double? = nil
 
@@ -224,7 +224,7 @@ final class MixGraph {
         guard master else { return chains.count }
         engine.mainMixerNode.outputVolume = Float(pow(10, (doc.master_gain_db + Self.exportPreGainDB) / 20))
         if let c = Self.exportCeilingDB { limiter.auAudioUnit.parameterTree?.parameter(withAddress: 0)?.value = AUValue(max(0, min(1, (c + 12) / 12))) }
-        // mezclador → efectos del master → limitador → salida
+        // mixer → master effects → limiter → output
         let fmt = engine.mainMixerNode.outputFormat(forBus: 0)
         engine.attach(limiter)
         engine.disconnectNodeOutput(engine.mainMixerNode)
@@ -240,9 +240,9 @@ final class MixGraph {
         return chains.count + pending.count
     }
 
-    /// Programa los segmentos. El tiempo de cada reproductor cuenta segundos de audio consumido:
-    /// antes de que entre la pista, corre a la velocidad de su entrada (se mantiene fija hasta
-    /// entonces); después, los segmentos van seguidos.
+    /// Schedules the segments. Each player’s time counts seconds of audio consumed:
+    /// before the track enters, it runs at its entry rate (held fixed until
+    /// then); afterwards, segments run consecutively.
     func schedule(from: Double) { for c in chains { scheduleChain(c, from: from) } }
 
     private func scheduleChain(_ c: Chain, from: Double) {
@@ -263,12 +263,12 @@ final class MixGraph {
             for seg in segs where seg.mixEnd > from {
                 var startSrc = seg.srcStart
                 var playerTime = idle + (seg.acc - accNow)
-                if started, from > seg.mixStart {           // el segmento ya va por la mitad
+                if started, from > seg.mixStart {           // the segment is already halfway through
                     startSrc = seg.srcStart + (accNow - seg.acc)
                     playerTime = 0
                 }
-                // Posiciones de la lista → muestras del fichero según AVAudioFile (c.lead); si caen
-                // antes de su principio (la trama de silencio que el original sí cuenta), se espera.
+                // Playlist positions → file samples according to AVAudioFile (c.lead); if they fall
+                // before its start (the silence frame the original does count), wait.
                 var a = AVAudioFramePosition(max(0, startSrc) * sr) - c.lead
                 var at = max(0, playerTime)
                 if a < 0 { at += Double(-a) / sr; a = 0 }
@@ -301,13 +301,13 @@ final class MixGraph {
         }
     }
 
-    /// Calidad del cambio de tempo (AUNewTimePitch, 3…32): más solape = menos artefactos.
+    /// Tempo-change quality (AUNewTimePitch, 3…32): more overlap = fewer artifacts.
     static var timePitchOverlap: Float = {
         let a = CommandLine.arguments
         if let i = a.firstIndex(of: "--overlap"), i + 1 < a.count, let v = Float(a[i + 1]) { return v }
         return Float(UserDefaults.standard.object(forKey: "MM8 TimePitch Overlap") as? Double ?? 16)
     }()
-    /// Para pruebas: pasar todas las pistas por el cambio de tempo (como hasta ahora).
+    /// For tests: send every track through the tempo changer (as before).
     static var forceTimePitch = CommandLine.arguments.contains("--forcepitch")
 
     private static func value(_ env: [(t: Double, db: Double)], at t: Double) -> Double? {
@@ -320,7 +320,7 @@ final class MixGraph {
         return env.last!.db
     }
 
-    /// Volumen, ecualización y tempo en el instante `mix` de la mezcla.
+    /// Volume, EQ and tempo at mix instant `mix`.
     func update(at mix: Double) {
         for c in chains {
             let item = c.item
@@ -329,23 +329,23 @@ final class MixGraph {
                 var r = ideal
                 if Self.servo {
                     let s = c.sync
-                    // Lo que ha consumido desde el bloque anterior (con la velocidad real de entonces).
+                    // What it has consumed since the previous block (at the real rate of then).
                     if !s.lastMix.isNaN, mix > s.lastMix { s.consumed += Self.effectiveRate(s.lastRate, hop: s.hop) * (mix - s.lastMix) }
                     s.lastMix = mix
-                    let err = expected(c, at: mix) - s.consumed           // > 0: va por detrás
+                    let err = expected(c, at: mix) - s.consumed           // > 0: running behind
                     let want = ideal + max(-0.02, min(0.02, err / 0.2)) * ideal
-                    // Se pide un salto entero exacto (así el modelo coincide con lo que hace el AU), y
-                    // nunca exactamente 1,0: ahí AUNewTimePitch cambia de modo y su retardo salta
-                    // (medido: con 1,00013 la deriva pasaba de 41 a 88 ms en 5 minutos).
+                    // An exact whole hop is requested (so the model matches what the AU does), and
+                    // never exactly 1.0: there AUNewTimePitch changes mode and its delay jumps
+                    // (measured: at 1.00013 drift went from 41 to 88 ms in 5 minutes).
                     var q = (want * s.hop).rounded()
                     if q == s.hop { q = err >= 0 ? s.hop + 1 : s.hop - 1 }
                     r = q / s.hop
                     s.lastRate = r
                 }
                 let fr = Float(max(1.0 / 32, min(32, r)))
-                if p.rate != fr { p.rate = fr }          // cambiarlo cuesta: solo si cambia
+                if p.rate != fr { p.rate = fr }          // changing it is costly: only if it changes
             }
-            // Antes de entrar y después de acabar la pista no hay nada más que ajustar.
+            // Before the track enters and after it ends there is nothing more to adjust.
             if mix < item.mixStart - 0.5 || mix > item.mixEnd + 0.5 { continue }
             let seg = item.segments.first { mix >= $0.mixStart && mix < $0.mixEnd } ?? item.segments[0]
             let src = seg.source(item, at: mix)
@@ -358,19 +358,19 @@ final class MixGraph {
                 eq.bands[1].gain = Float(max(-60, min(24, Self.value(c.mid, at: src) ?? 0)))
                 eq.bands[2].gain = Float(max(-60, min(24, Self.value(c.treble, at: src) ?? 0)))
             }
-            // Automatización de los efectos (Effects Parameter Markers)
+            // Effect automation (Effects Parameter Markers)
             for f in c.fx where !f.auto.isEmpty {
                 for a in f.auto {
                     guard let v = Self.value(a.env, at: src) else { continue }
                     if a.param == 0xFFF {
                         if f.node.bypass != (v < 0.5) {
                             f.node.bypass = v < 0.5
-                            if Self.logFx { Log.write(String(format: "efecto %@ %@ en %.2f s (audio %.2f s); bypass leído %d", f.type.name, v < 0.5 ? "apagado" : "encendido", mix, src, f.node.auAudioUnit.shouldBypassEffect ? 1 : 0)) }
+                            if Self.logFx { Log.write(String(format: "effect %@ %@ at %.2f s (audio %.2f s); bypass read %d", f.type.name, v < 0.5 ? "off" : "on", mix, src, f.node.auAudioUnit.shouldBypassEffect ? 1 : 0)) }
                         }
                         continue
                     }
                     if !f.resolved.native {
-                        // Automatización de un AIR: al parámetro equivalente del efecto propio.
+                        // AIR automation: to the equivalent parameter of the built-in effect.
                         if let (k, conv) = f.airMap?[a.param], k < f.type.params.count { FxHost.set(f.type, f.type.params[k], conv(v), on: f.node) }
                         continue
                     }
@@ -381,7 +381,7 @@ final class MixGraph {
         }
     }
 
-    /// Cambios en los efectos sin volver a montar el grafo (al mover un knob mientras suena).
+    /// Effect changes without remounting the graph (when moving a knob while playing).
     func applyEffects(_ d: PLDocument) {
         doc = d
         for c in chains where c.index < d.tracks.count {
@@ -391,7 +391,7 @@ final class MixGraph {
         }
         for f in masterFx { if let e = d.master_effects.first(where: { $0.slot == f.slot }) { FxHost.apply(e, f.resolved, to: f.node) } }
     }
-    /// ¿Tiene el grafo los mismos efectos (instancias y orden) que la lista?
+    /// Does the graph have the same effects (instances and order) as the playlist?
     func sameEffects(as d: PLDocument) -> Bool {
         guard masterFx.map(\.slot) == d.master_effects.map(\.slot) else { return false }
         for c in chains where c.index < d.tracks.count {
@@ -401,7 +401,7 @@ final class MixGraph {
     }
 }
 
-/// Reproducción en directo.
+/// Live playback.
 final class Player {
     static let shared = Player()
 
@@ -415,11 +415,11 @@ final class Player {
     var peakL: Float = 0, peakR: Float = 0
     private var preview: AVAudioPlayer?
 
-    /// Posición actual en la mezcla (s).
+    /// Current position in the mix (s).
     var position: Double {
         guard isPlaying else { return pausedAt }
         let now = mach_absolute_time()
-        guard now > startHost else { return startMix }      // arranca unos ms en el futuro
+        guard now > startHost else { return startMix }      // starts a few ms in the future
         return startMix + Double(now - startHost) * Self.ticksToSeconds
     }
     private static let ticksToSeconds: Double = {
@@ -438,23 +438,23 @@ final class Player {
             if buf.format.channelCount > 1 { for i in 0..<n { r = max(r, abs(ch[1][i])) } } else { r = l }
             self.peakL = max(l, self.peakL * 0.85)
             self.peakR = max(r, self.peakR * 0.85)
-            // Sonoridad en directo (EBU R128, a corto plazo) para el medidor LUFS.
+            // Live loudness (EBU R128, short-term) for the LUFS meter.
             self.loudLock.lock()
             if self.loud == nil { self.loud = mmn_loud_new(buf.format.sampleRate, Int32(buf.format.channelCount)) }
             mmn_loud_add(self.loud, ch[0], buf.format.channelCount > 1 ? ch[1] : nil, Int32(n))
             self.loudLock.unlock()
         }
         setDevice()
-        // Estabilidad: si cambia el dispositivo de salida (se desenchufa, cambia la frecuencia de
-        // muestreo…), AVAudioEngine se para; se vuelve a montar y sigue sonando desde donde iba.
+        // Stability: if the output device changes (unplugged, sample rate change…),
+        // AVAudioEngine stops; it is remounted and playback continues from where it was.
         NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
             guard let self else { return }
-            Log.write("cambio de configuración de audio (salida \(self.outputName))")
+            Log.write("audio configuration change (output \(self.outputName))")
             if self.isPlaying { let at = self.position; self.play(from: at) }
         }
     }
 
-    // MARK: Salida (Tools › Audio Output Configuration)
+    // MARK: Output (Tools › Audio Output Configuration)
 
     func applyOutputDevice() {
         let wasPlaying = isPlaying, at = position
@@ -470,19 +470,19 @@ final class Player {
     }
     var outputName: String { OutputConfig.main()?.name ?? "—" }
 
-    // MARK: Transporte
+    // MARK: Transport
 
     func toggle(from t: Double? = nil) { isPlaying ? pause() : play(from: t ?? pausedAt) }
 
-    /// En directo, montar solo las pistas cercanas al cursor (--nolazy: todas, como antes).
+    /// Live, mount only tracks near the cursor (--nolazy: all of them, as before).
     static var lazy = !CommandLine.arguments.contains("--nolazy")
     var chainCount: Int { graph?.chainCount ?? 0 }
 
-    // MARK: Medidor de sonoridad
+    // MARK: Loudness meter
 
     private let loudLock = NSLock()
     private var loud: OpaquePointer?
-    /// Sonoridad a corto plazo (3 s) de lo que suena, en LUFS (−inf si no suena nada).
+    /// Short-term loudness (3 s) of what is playing, in LUFS (−inf if nothing is playing).
     var shortTermLUFS: Double {
         loudLock.lock(); defer { loudLock.unlock() }
         return loud.map { mmn_loud_shortterm($0) } ?? -.infinity
@@ -491,10 +491,10 @@ final class Player {
         loudLock.lock(); if let l = loud { mmn_loud_free(l) }; loud = nil; loudLock.unlock()
     }
 
-    // MARK: Grabar la sesión (Playback › Record Mix…)
+    // MARK: Record the session (Playback › Record Mix…)
 
-    /// Graba lo que sale por la salida principal (tras el limitador) mientras suena, aunque se
-    /// pare, se mueva el cursor o se cambie la lista: todo va seguido al mismo fichero.
+    /// Records what leaves the main output (after the limiter) while it plays, even if
+    /// playback stops, the cursor moves, or the playlist changes: everything goes sequentially to the same file.
     private(set) var recordURL: URL?
     private var recordFile: AVAudioFile?
     private let recordLock = NSLock()
@@ -509,13 +509,13 @@ final class Player {
         recordedFrames = 0
         recordFile = nil
         if let g = graph { installRecordTap(g) }
-        Log.write("grabación: \(url.path)")
+        Log.write("recording: \(url.path)")
         NotificationCenter.default.post(name: .playerState, object: nil)
     }
     func stopRecording() {
         removeRecordTap()
         recordLock.lock(); recordFile = nil; recordLock.unlock()
-        Log.write(String(format: "grabación terminada: %.1f s", recordedSeconds))
+        Log.write(String(format: "recording finished: %.1f s", recordedSeconds))
         recordURL = nil
         NotificationCenter.default.post(name: .playerState, object: nil)
     }
@@ -548,11 +548,11 @@ final class Player {
         let from = max(0, min(t, max(0, s.layout.total - 0.05)))
         let g = MixGraph(engine: engine, layout: s.layout, doc: s.doc) { e, t in FxPool.shared.node(for: e, type: t) }
         let n = g.build(from: from, audioPath: { s.audioPath($0) }, horizon: Self.lazy ? 30 : nil)
-        Log.write("play desde \(String(format: "%.2f", from)) s: \(n) pistas con audio de \(s.layout.items.count)")
+        Log.write("play from \(String(format: "%.2f", from)) s: \(n) tracks with audio of \(s.layout.items.count)")
         guard n > 0 else { pausedAt = from; return }
         setDevice()
         engine.prepare()
-        do { try engine.start() } catch { Log.write("ERROR al arrancar el audio: \(error)"); g.teardown(); return }
+        do { try engine.start() } catch { Log.write("ERROR starting audio: \(error)"); g.teardown(); return }
         g.schedule(from: from)
         g.update(at: from)
         let host = mach_absolute_time() + UInt64(0.08 / Self.ticksToSeconds)
@@ -566,12 +566,12 @@ final class Player {
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(timer!, forMode: .common)
-        Log.write("sonando · salida \(outputName)")
+        Log.write("playing · output \(outputName)")
         NotificationCenter.default.post(name: .playerState, object: nil)
     }
 
     func pause() {
-        Log.write("pausa en \(String(format: "%.2f", position))")
+        Log.write("pause at \(String(format: "%.2f", position))")
         pausedAt = position
         stopNodes()
         NotificationCenter.default.post(name: .playerState, object: nil)
@@ -593,8 +593,8 @@ final class Player {
     private func stopNodes() {
         removeRecordTap()
         timer?.invalidate(); timer = nil
-        // El motor se para siempre (y antes de desmontar el grafo): con el motor en marcha no se
-        // puede desconectar el limitador, y los reproductores recién conectados no arrancan.
+        // The engine always stops (and before tearing down the graph): while the engine is running
+        // the limiter cannot be disconnected, and newly connected players do not start.
         engine.stop()
         graph?.teardown(); graph = nil
         engine.reset()
@@ -602,7 +602,7 @@ final class Player {
         peakL = 0; peakR = 0
     }
 
-    /// Efectos cambiados: se aplican al momento; si cambió qué efectos hay, se vuelve a montar.
+    /// Effects changed: applied at once; if which effects exist changed, remount.
     func effectsChanged() {
         guard isPlaying, let g = graph else { return }
         if g.sameEffects(as: Session.shared.doc) { g.applyEffects(Session.shared.doc) } else { play(from: position) }
@@ -610,7 +610,7 @@ final class Player {
 
     private func tick() {
         let p = position
-        if p >= Session.shared.layout.total + 0.5 { Log.write("fin de la mezcla"); stop(); return }
+        if p >= Session.shared.layout.total + 0.5 { Log.write("end of mix"); stop(); return }
         graph?.update(at: p)
         if Self.lazy {
             graph?.extend(at: p) {
@@ -621,7 +621,7 @@ final class Player {
         NotificationCenter.default.post(name: .playerTick, object: nil)
     }
 
-    // MARK: Preescucha de la biblioteca
+    // MARK: Library preview
 
     func previewPlay(path: String) {
         preview?.stop()

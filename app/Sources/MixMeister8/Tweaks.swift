@@ -1,17 +1,17 @@
 import AppKit
 
-// Tweaks (Tools › Tweaks…, ⌃W; Quick Save Tweak, ⌃S): los ajustes de una pista guardados por canción
-// para volver a usarlos. Comprobado en MixMeister 7.8 (experimentos del 29-10-2026, docs/spec/mmp.md):
-//  · Un Tweak es la pista tal como va en la lista (RIFF «MMDM»: segmentos, volumen, transición, tipo
-//    de pista, etiquetas, EQ, anclas, tempo, efectos y su automatización). Lo genera el motor.
-//  · Diálogo: «"Título" by Artista», lista de Tweaks propios por orden alfabético y luego los tres
-//    presets (Beatmix, Simple, No Transition); segunda columna «(Default)». Load aplica al momento;
-//    Save, Rename y Delete solo para Tweaks propios (los presets no se pueden borrar).
-//  · Quick Save Tweak guarda «Quick Save» y lo pone por defecto.
-//  · Set As Default: la canción entra con ese Tweak al añadirla a una lista.
-// MixMeister 8 no escribe en la biblioteca de MixMeister: guarda sus Tweaks en
-// ~/Library/Application Support/MixMeister 8/Tweaks/<identificador del audio>/ (el bloque MMDM tal
-// cual, más un índice) y la primera vez copia ahí los que tuviera la canción en MixMeister 7.8.
+// Tweaks (Tools › Tweaks…, ⌃W; Quick Save Tweak, ⌃S): a track’s settings saved per song
+// to reuse them. Checked in MixMeister 7.8 (experiments of 29-10-2026, docs/spec/mmp.md):
+//  · A Tweak is the track as it sits in the playlist (RIFF “MMDM”: segments, volume, transition, track
+//    type, labels, EQ, anchors, tempo, effects and their automation). The engine generates it.
+//  · Dialog: “"Title" by Artist”, list of own Tweaks in alphabetical order and then the three
+//    presets (Beatmix, Simple, No Transition); second column “(Default)”. Load applies at once;
+//    Save, Rename and Delete only for own Tweaks (presets cannot be deleted).
+//  · Quick Save Tweak saves “Quick Save” and sets it as default.
+//  · Set As Default: the song enters with that Tweak when added to a playlist.
+// MixMeister 8 does not write to the MixMeister library: it stores its Tweaks in
+// ~/Library/Application Support/MixMeister 8/Tweaks/<audio identifier>/ (the MMDM block as-is,
+// plus an index) and the first time copies there any the song had in MixMeister 7.8.
 
 enum TweakStore {
     static let presets = ["Preset - Beatmix", "Preset - Simple", "Preset - No Transition"]
@@ -29,7 +29,7 @@ enum TweakStore {
     private static func dir(_ fileID: String) -> URL { root.appendingPathComponent(fileID.uppercased()) }
     private static func indexURL(_ fileID: String) -> URL { dir(fileID).appendingPathComponent("index.json") }
 
-    /// Índice de la canción; la primera vez, con los Tweaks que tuviera en MixMeister 7.8.
+    /// Song index; the first time, with any Tweaks it had in MixMeister 7.8.
     static func index(_ fileID: String) -> Index {
         if let d = try? Data(contentsOf: indexURL(fileID)), let i = try? JSONDecoder().decode(Index.self, from: d) { return i }
         var i = Index()
@@ -52,12 +52,12 @@ enum TweakStore {
         NotificationCenter.default.post(name: .tweaksChanged, object: fileID)
     }
 
-    /// Nombres en el orden del diálogo: propios por orden alfabético y luego los presets.
+    /// Names in dialog order: own Tweaks alphabetically, then the presets.
     static func names(_ fileID: String) -> [String] {
         index(fileID).tweaks.map(\.name).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending } + presets
     }
-    /// Canciones con Tweaks propios (columna TWEAKED, «>» como en el original). En memoria: se monta
-    /// una vez (almacén de MixMeister 8 + biblioteca de MixMeister) y se actualiza al guardar.
+    /// Songs with own Tweaks (TWEAKED column, “>” as in the original). In memory: built
+    /// once (MixMeister 8 store + MixMeister library) and updated on save.
     private static var tweakedCache: Set<String>?
     static func resetCache() { tweakedCache = nil }
     static func hasTweaks(_ fileID: String) -> Bool {
@@ -107,19 +107,19 @@ enum TweakStore {
     }
     static func defaultName(_ fileID: String) -> String? { index(fileID).defaultName }
 
-    // MARK: Aplicar
+    // MARK: Apply
 
-    /// La pista `t` con el Tweak o preset `name` (nil si no se puede).
+    /// Track `t` with Tweak or preset `name` (nil if it cannot).
     static func applied(_ name: String, to t: PLTrack, item: LibraryItem?) -> PLTrack? {
         if presets.contains(name) { return preset(name, for: t, item: item) }
         guard let blob = data(t.file_id, name), var n = try? Session.shared.engineDoc.addTweakTrack(blob) else { return nil }
-        n.path = t.path                       // la ruta de esta lista (el Tweak guarda la de cuando se hizo)
+        n.path = t.path                       // this playlist’s path (the Tweak stores the path from when it was made)
         return n
     }
 
-    /// Presets: la mezcla por defecto de la canción (como recién añadida) con ese estilo.
-    /// Simple / No Transition: sin volúmenes automáticos ni tempo, anclas al principio y al final
-    /// del sonido, estilo 0x11 (observado con Preset - Simple en MixMeister 7.8).
+    /// Presets: the song’s default mix (as just added) with that style.
+    /// Simple / No Transition: no automatic volumes or tempo, anchors at the start and end
+    /// of the sound, style 0x11 (observed with Preset - Simple in MixMeister 7.8).
     static func preset(_ name: String, for t: PLTrack, item: LibraryItem?) -> PLTrack? {
         guard let it = item ?? Session.shared.libraryItem(for: t) else { return nil }
         var n = DefaultMix.track(for: it)
@@ -150,8 +150,8 @@ enum TweakStore {
         return n
     }
 
-    /// Pone `n` en el lugar de la pista `i`: los efectos del Tweak toman números de instancia libres
-    /// en la lista (y sus marcadores con ellos).
+    /// Puts `n` in place of track `i`: the Tweak’s effects take free instance numbers
+    /// in the playlist (and their markers with them).
     static func place(_ n: PLTrack, at i: Int, in d: inout PLDocument) {
         var n = n
         let used = d.master_effects.map(\.slot) + d.tracks.enumerated().filter { $0.offset != i }.flatMap { $0.element.effects.map(\.slot) }
@@ -173,10 +173,10 @@ extension Notification.Name {
     static let tweaksChanged = Notification.Name("mm8.tweaksChanged")
 }
 
-/// Diálogo Tweaks (TweaksDlg.nib del original): mismos textos y botones.
+/// Tweaks dialog (original TweaksDlg.nib): same text and buttons.
 final class TweaksDialog: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     private let fileID: String
-    private let track: Int?               // pista de la lista (nil: desde la biblioteca)
+    private let track: Int?               // playlist track (nil: from the library)
     private let item: LibraryItem?
     private var names: [String] = []
     private let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
@@ -305,7 +305,7 @@ final class TweaksDialog: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         reload(select: nil)
     }
     @objc private func ok() { NSApp.stopModal() }
-    /// Cancel deshace lo cargado en el diálogo (los Tweaks guardados se quedan).
+    /// Cancel undoes what was loaded in the dialog (saved Tweaks stay).
     @objc private func cancel() {
         for _ in 0..<loads where Session.shared.undo.canUndo { Session.shared.undo.undo() }
         NSApp.stopModal()
@@ -313,7 +313,7 @@ final class TweaksDialog: NSObject, NSTableViewDataSource, NSTableViewDelegate {
 }
 
 enum TweaksActions {
-    /// Guarda la pista `track` como Tweak `name` de su canción.
+    /// Saves track `track` as Tweak `name` of its song.
     @discardableResult
     static func save(_ name: String, track: Int) -> Bool {
         let s = Session.shared
@@ -323,7 +323,7 @@ enum TweaksActions {
             try TweakStore.save(s.doc.tracks[track].file_id, name, s.engineDoc.tweakBlob(track: track))
             return true
         } catch {
-            Log.write("Tweak \(name): no se pudo guardar: \(error)")
+            Log.write("Tweak \(name): could not save: \(error)")
             return false
         }
     }
@@ -334,13 +334,13 @@ enum TweaksActions {
         s.mutate("Load Tweak") { d in TweakStore.place(n, at: track, in: &d) }
         return true
     }
-    /// Quick Save Tweak: «Quick Save», y queda por defecto.
+    /// Quick Save Tweak: “Quick Save”, and it becomes the default.
     static func quickSave(track: Int) {
         let s = Session.shared
         guard track < s.doc.tracks.count, save(TweakStore.quickSave, track: track) else { return }
         TweakStore.setDefault(s.doc.tracks[track].file_id, TweakStore.quickSave)
     }
-    /// Al añadir canciones a la lista: la que tenga un Tweak por defecto entra con él.
+    /// When adding songs to the playlist: one with a default Tweak enters with it.
     static func withDefaults(_ tracks: [PLTrack], items: [LibraryItem]) -> [PLTrack] {
         zip(tracks, items).map { t, it in
             guard let def = TweakStore.defaultName(it.fileID), let n = TweakStore.applied(def, to: t, item: it) else { return t }

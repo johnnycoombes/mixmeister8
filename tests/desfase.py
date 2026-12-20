@@ -11,4 +11,4 @@ for t in [100, 239, 245, 300, 330, 470, 700, 1200, 2000]:
     for l in range(lo, lag+4):
         c=sum(a[i]*b[i+l] for i in range(0,len(a),4))
         if c>bb[1]: bb=(l,c)
-    print('%5d s: desfase %+.2f ms' % (t, (bb[0]-2205)/44.1))
+    print('%5d s: offset %+.2f ms' % (t, (bb[0]-2205)/44.1))

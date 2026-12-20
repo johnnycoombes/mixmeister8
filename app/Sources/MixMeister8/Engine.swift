@@ -9,12 +9,12 @@ enum EngineError: LocalizedError {
 }
 
 private func takeError(_ e: UnsafeMutablePointer<CChar>?) -> EngineError {
-    guard let e else { return .message("error desconocido del motor") }
+    guard let e else { return .message("unknown engine error") }
     defer { mmn_free_string(e) }
     return .message(String(cString: e))
 }
 
-// MARK: - Modelo de lista (mismo esquema que mmn_playlist_json)
+// MARK: - Playlist model (same schema as mmn_playlist_json)
 
 struct PLMarker: Codable, Hashable {
     var _src: Int?
@@ -77,10 +77,10 @@ struct PLTrack: Codable, Hashable {
     var beat_markers_us: [Int64]
     var effects: [PLEffect]
     var layer: [PLLayerItem]
-    /// TRKH +48/+52: efecto y parámetro cuyos marcadores se ven en la pista (−2 = ninguno).
+    /// TRKH +48/+52: effect and parameter whose markers are shown on the track (−2 = none).
     var fx_view_slot: Int32? = nil
     var fx_view_param: UInt32? = nil
-    /// TRKH +38: estilo de mezcla (0x22 beatmix, 0x11 simple).
+    /// TRKH +38: mix style (0x22 beatmix, 0x11 simple).
     var mix_style: Int? = nil
 
     var markers: [PLMarker] { layer.compactMap { if case let .marker(m) = $0 { return m }; return nil } }
@@ -107,9 +107,9 @@ enum MarkerKind {
     static let loopStart: UInt32 = 0x4000_0000, loopEnd: UInt32 = 0x8000_0000
 }
 
-// MARK: - Acceso al motor
+// MARK: - Engine access
 
-/// Una lista .mmp abierta en el motor: lo que no interpretamos se conserva al guardar.
+/// An .mmp playlist open in the engine: anything we do not interpret is kept on save.
 final class EngineDocument {
     private let handle: OpaquePointer
 
@@ -138,7 +138,7 @@ final class EngineDocument {
         if mmn_playlist_save(handle, path, &err) != 0 { throw takeError(err) }
     }
 
-    /// La pista `track` (de lo último escrito con write) como Tweak de MixMeister (RIFF «MMDM»).
+    /// Track `track` (from the last write) as a MixMeister Tweak (RIFF “MMDM”).
     func tweakBlob(track: Int) throws -> Data {
         var err: UnsafeMutablePointer<CChar>?
         var out: UnsafeMutablePointer<UInt8>?
@@ -148,8 +148,8 @@ final class EngineDocument {
         return Data(bytes: out, count: len)
     }
 
-    /// Mete en el motor la pista de un Tweak y la devuelve para ponerla en lugar de otra (conserva
-    /// lo que no interpretamos, p. ej. el estado de los efectos AIR).
+    /// Loads a Tweak track into the engine and returns it so it can replace another (keeps
+    /// anything we do not interpret, e.g. AIR effect state).
     func addTweakTrack(_ blob: Data) throws -> PLTrack {
         var err: UnsafeMutablePointer<CChar>?
         let js = blob.withUnsafeBytes { mmn_playlist_add_tweak_track(handle, $0.bindMemory(to: UInt8.self).baseAddress, blob.count, &err) }
@@ -175,19 +175,19 @@ struct TrackAnalysis: Codable {
     var key_minor: Bool
 }
 
-/// Forma de onda de un fichero: pico por bin, y graves/medios/agudos (3 por bin).
+/// Waveform of a file: peak per bin, and bass/mid/treble (3 per bin).
 struct Wave {
     var peaks: [Float]
     var bands: [Float]
     var seconds: Double
-    /// Color del bin (graves rojo, medios verde, agudos azul), con el brillo según la mezcla.
+    /// Bin color (bass red, mids green, treble blue), brightness from the mix.
     func color(_ bin: Int) -> NSColor {
         guard bin >= 0, 3 * bin + 2 < bands.count else { return .gray }
         let l = CGFloat(bands[3 * bin]), m = CGFloat(bands[3 * bin + 1]), h = CGFloat(bands[3 * bin + 2])
         let mx = max(l, m, h, 1e-6)
         return NSColor(srgbRed: 0.25 + 0.75 * l / mx, green: 0.25 + 0.75 * m / mx, blue: 0.3 + 0.7 * h / mx, alpha: 0.95)
     }
-    /// El mismo color reducido a una paleta de 4×4×4 (índice 0..63), para dibujar agrupando por color.
+    /// The same color reduced to a 4×4×4 palette (index 0..63), for drawing grouped by color.
     func colorIndex(_ bin: Int) -> Int {
         guard bin >= 0, 3 * bin + 2 < bands.count else { return 0 }
         let l = bands[3 * bin], m = bands[3 * bin + 1], h = bands[3 * bin + 2]
@@ -204,19 +204,19 @@ struct Wave {
 enum Engine {
     static var version: String { String(cString: mmn_version()) }
 
-    /// Muestras (a `rate`) entre la línea de tiempo de MixMeister 7.8 y la de AVAudioFile para este
-    /// fichero: en los MP3, la trama Info y el retardo del codificador (hasta 51 ms). En caché.
+    /// Samples (at `rate`) between the MixMeister 7.8 timeline and AVAudioFile’s for this
+    /// file: on MP3s, the Info frame and encoder delay (up to 51 ms). Cached.
     private static var offsets: [String: Int] = [:]
     private static let offsetsLock = NSLock()
     static func mmOffset(_ path: String, rate: Double) -> AVAudioFramePosition {
         offsetsLock.lock(); defer { offsetsLock.unlock() }
         let n = offsets[path] ?? { let v = mmn_audio_mm_offset(path); offsets[path] = v; return v }()
-        // Las muestras son del MP3 (44,1 kHz casi siempre); AVAudioFile las da a su misma frecuencia.
+        // The samples are the MP3’s (almost always 44.1 kHz); AVAudioFile reports them at the same rate.
         _ = rate
         return AVAudioFramePosition(n)
     }
 
-    /// Envolvente de la forma de onda (0..1) y duración en segundos.
+    /// Waveform envelope (0..1) and duration in seconds.
     static func peaks(path: String, bins: Int) throws -> (peaks: [Float], seconds: Double) {
         var out = [Float](repeating: 0, count: bins)
         var err: UnsafeMutablePointer<CChar>?
@@ -225,7 +225,7 @@ enum Engine {
         return (out, secs)
     }
 
-    /// Forma de onda por bandas: pico total y graves/medios/agudos por bin.
+    /// Banded waveform: total peak and bass/mid/treble per bin.
     static func peaks3(path: String, bins: Int) throws -> Wave {
         var out = [Float](repeating: 0, count: bins * 4)
         var err: UnsafeMutablePointer<CChar>?
@@ -248,8 +248,8 @@ enum Engine {
 }
 
 extension Sequence {
-    /// Orden estable: con dos elementos iguales conserva el orden original. Los marcadores en el mismo
-    /// instante (p. ej. Enable 0 y 1 al principio de un tramo con efecto) dependen de ello.
+    /// Stable sort: equal elements keep their original order. Markers at the same
+    /// instant (e.g. Enable 0 and 1 at the start of an effect range) depend on this.
     func stableSorted(by less: (Element, Element) -> Bool) -> [Element] {
         enumerated().sorted { less($0.element, $1.element) || (!less($1.element, $0.element) && $0.offset < $1.offset) }.map(\.element)
     }

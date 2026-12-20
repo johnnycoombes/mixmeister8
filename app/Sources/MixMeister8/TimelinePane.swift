@@ -1,7 +1,7 @@
 import AppKit
 
-/// Línea de tiempo con su barra (Snap To Beat, carriles, CURRENT/REMAINING/TOTAL, tempo master,
-/// zoom), controles de carril a la izquierda y medidores a la derecha.
+/// Timeline with its bar (Snap To Beat, strips, CURRENT/REMAINING/TOTAL, master tempo,
+/// zoom), strip controls on the left and meters on the right.
 final class TimelinePane: NSView {
     let timeline = TimelineView()
     private let scroll = NSScrollView()
@@ -51,7 +51,7 @@ final class TimelinePane: NSView {
         bpmField.focusRingType = .none
         bpmField.target = self
         bpmField.action = #selector(bpmTyped)
-        bpmField.toolTip = "Master BPM: escribe un tempo o usa las flechas (añade un marcador de tempo en el cursor)"
+        bpmField.toolTip = "Master BPM: type a tempo or use the arrows (adds a tempo marker at the cursor)"
         bpmStepper.minValue = 20; bpmStepper.maxValue = 300; bpmStepper.increment = 0.1
         bpmStepper.valueWraps = false
         bpmStepper.controlSize = .small
@@ -70,7 +70,7 @@ final class TimelinePane: NSView {
 
         scroll.documentView = timeline
         scroll.hasHorizontalScroller = true
-        scroll.scrollerStyle = .overlay          // flota sobre la línea de tiempo: sin hueco abajo
+        scroll.scrollerStyle = .overlay          // floats over the timeline: no gap at the bottom
         scroll.autohidesScrollers = true
         scroll.hasVerticalScroller = false
         scroll.drawsBackground = false
@@ -116,7 +116,7 @@ final class TimelinePane: NSView {
         updateStatus()
     }
 
-    /// Master BPM: el tempo de la mezcla en el cursor.
+    /// Master BPM: the mix tempo at the cursor.
     func showTempo() {
         let L = Session.shared.layout
         guard L.masterBPM > 0, window?.firstResponder !== bpmField.currentEditor() else { if L.masterBPM <= 0 { bpmField.stringValue = "—" }; return }
@@ -143,7 +143,7 @@ final class TimelinePane: NSView {
         status.stringValue = "CURRENT \(hms(cur))(\(idx))   REMAINING \(hms(max(0, total - cur)))   TOTAL \(hms(total))(\(s.doc.tracks.count))" + rec
     }
 
-    /// Sigue a la reproducción: cursor, contadores, medidores y desplazamiento de la vista.
+    /// Follows playback: cursor, counters, meters, and view scrolling.
     @objc private func playerTick() {
         let p = Player.shared
         timeline.playhead = p.position
@@ -162,7 +162,7 @@ final class TimelinePane: NSView {
 
     @objc private func stripsChosen() { Session.shared.strips = [2, 4, 6, 8][max(0, strips.indexOfSelectedItem)] }
 
-    /// El deslizador va en escala logarítmica: de ver toda la mezcla a ver tiempos sueltos.
+    /// The slider is logarithmic: from seeing the whole mix to seeing individual beats.
     @objc private func zoomed() {
         timeline.pps = CGFloat(0.5 * pow(400.0, zoom.doubleValue))
         updateStatus()
@@ -174,7 +174,7 @@ final class TimelinePane: NSView {
     }
 }
 
-/// Controles de cada carril (como en el original: activar, volumen y ecualización, bucle 1/2/4/8).
+/// Controls for each strip (as in the original: enable, volume and EQ, loop 1/2/4/8).
 final class StripControls: FillView {
     var strips = 4 { didSet { needsDisplay = true } }
     init() { super.init(Theme.panelRaised) }
@@ -205,10 +205,10 @@ final class StripControls: FillView {
     }
 }
 
-/// Medidores de salida L/R (se mueven con la reproducción).
+/// L/R output meters (they move with playback).
 final class MeterView: FillView {
     var left: Float = 0, right: Float = 0
-    /// Sonoridad a corto plazo (LUFS), debajo de los medidores (nuevo en MixMeister 8).
+    /// Short-term loudness (LUFS), under the meters (new in MixMeister 8).
     var lufs: Double = -.infinity
     init() { super.init(Theme.panelRaised) }
     required init?(coder: NSCoder) { fatalError() }
@@ -230,7 +230,7 @@ final class MeterView: FillView {
     }
 }
 
-/// Panel inferior: Song Slicer / Effects Rack (pestañas, como en el original).
+/// Bottom pane: Song Slicer / Effects Rack (tabs, as in the original).
 final class BottomPane: NSView {
     let tabs = NSSegmentedControl(labels: ["Song Slicer", "Effects Rack"], trackingMode: .selectOne, target: nil, action: nil)
     let slicer = SongSlicerView()

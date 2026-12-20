@@ -1,22 +1,22 @@
 import AppKit
 
-/// Línea de tiempo: carriles (2/4/6/8), regla de compases o tiempo, pistas con forma de onda,
-/// envolvente de volumen, marcadores de EQ, tempo, etiquetas, bucles y anclas, y cursor.
+/// Timeline: strips (2/4/6/8), measure or time ruler, tracks with waveform,
+/// volume envelope, EQ, tempo, label, loop and anchor markers, and cursor.
 final class TimelineView: NSView {
-    var pps: CGFloat = 4 { didSet { invalidateIntrinsicContentSize(); needsDisplay = true } }   // píxeles por segundo
+    var pps: CGFloat = 4 { didSet { invalidateIntrinsicContentSize(); needsDisplay = true } }   // pixels per second
     var rulerMeasures = true { didSet { needsDisplay = true } }
     var playhead: Double = 0 {
         didSet {
             guard playhead != oldValue else { return }
-            // Solo la franja del cursor (antes se redibujaba toda la línea de tiempo 60 veces por segundo).
+            // Only the cursor strip (previously the whole timeline was redrawn 60 times a second).
             for t in [oldValue, playhead] { setNeedsDisplay(NSRect(x: x(t) - 3, y: 0, width: 6, height: bounds.height)) }
         }
     }
     static let rulerHeight: CGFloat = 20
-    static let tempoLaneHeight: CGFloat = 20   // barra de tempos (marcadores verdes), abajo
-    /// View › Color Waveforms: forma de onda por frecuencias (nuevo en MixMeister 8).
+    static let tempoLaneHeight: CGFloat = 20   // tempo bar (green markers), at the bottom
+    /// View › Color Waveforms: waveform by frequency (new in MixMeister 8).
     static var colorWaveforms = UserDefaults.standard.object(forKey: "MM8 Color Waveforms") as? Bool ?? true
-    /// Último clic derecho en la barra de tempos: instante y, si cayó sobre uno, el marcador.
+    /// Last right-click on the tempo bar: instant and, if it hit one, the marker.
     var laneClick: (time: Double, point: (track: Int, type: UInt32, mix: Double)?) = (0, nil)
     private var trackRects: [(index: Int, rect: NSRect)] = []
 
@@ -44,7 +44,7 @@ final class TimelineView: NSView {
     func x(_ t: Double) -> CGFloat { CGFloat(t) * pps }
     func time(_ x: CGFloat) -> Double { Double(x / pps) }
 
-    /// Zona que se está redibujando: la forma de onda solo se recorre dentro de ella.
+    /// Area being redrawn: the waveform is only walked inside it.
     private var drawClip = NSRect.zero
     override func draw(_ dirty: NSRect) {
         drawClip = dirty
@@ -53,7 +53,7 @@ final class TimelineView: NSView {
         Theme.background.setFill()
         dirty.fill()
 
-        // Carriles
+        // Strips
         for k in 0..<s.strips {
             let r = NSRect(x: dirty.minX, y: Self.rulerHeight + CGFloat(k) * stripHeight, width: dirty.width, height: stripHeight)
             (k % 2 == 0 ? Theme.panel : Theme.background).setFill()
@@ -78,7 +78,7 @@ final class TimelineView: NSView {
 
         drawTempoLane(L, dirty)
 
-        // Cursor de reproducción
+        // Playback cursor
         let px = x(playhead)
         Theme.playhead.setFill()
         NSRect(x: px - 0.5, y: 0, width: 1.5, height: bounds.height).fill()
@@ -133,7 +133,7 @@ final class TimelineView: NSView {
     private func drawTrack(_ t: PLTrack, _ item: MixLayout.Item, _ full: NSRect, selected: Bool) {
         let s = Session.shared
         let header: CGFloat = 13
-        // Segmentos
+        // Segments
         for seg in item.segments {
             let r = NSRect(x: x(seg.mixStart), y: full.minY, width: max(2, x(seg.mixEnd) - x(seg.mixStart)), height: full.height)
             let path = NSBezierPath(roundedRect: r, xRadius: Theme.radius, yRadius: Theme.radius)
@@ -142,17 +142,17 @@ final class TimelineView: NSView {
             (selected ? Theme.accent : Theme.gridStrong).setStroke()
             path.lineWidth = selected ? 1.5 : 1
             path.stroke()
-            // Forma de onda
+            // Waveform
             if let p = s.audioPath(item.index), let w = Waveforms.shared.get(p), w.seconds > 0 {
                 let mid = r.minY + header + (r.height - header) / 2
                 let amp = (r.height - header) / 2 - 2
                 let colored = Self.colorWaveforms
                 let wavePath = NSBezierPath()
-                // Solo la parte que se redibuja (con el cursor en marcha es una franja de pocos píxeles).
-                // (alineado a la rejilla de píxeles del segmento, para que la franja encaje con el resto)
+                // Only the part being redrawn (with the cursor moving it is a strip of a few pixels).
+                // (aligned to the segment pixel grid, so the strip matches the rest)
                 var px = r.minX + max(0, (max(visibleRect.minX, drawClip.minX) - 2 - r.minX).rounded(.down))
                 let end = min(r.maxX, min(visibleRect.maxX, drawClip.maxX) + 2)
-                // En color, las barras se agrupan por color de la paleta: un relleno por color.
+                // In color, bars are grouped by palette color: one fill per color.
                 var buckets = colored ? [[NSRect]](repeating: [], count: 64) : []
                 while px < end {
                     let tm = time(px)
@@ -161,7 +161,7 @@ final class TimelineView: NSView {
                     if bin >= 0, bin < w.peaks.count {
                         let a = CGFloat(w.peaks[bin]) * amp
                         if colored {
-                            // Por frecuencias: graves rojo, medios verde, agudos azul (se ven los bombos).
+                            // By frequency: bass red, mids green, treble blue (kick drums show).
                             buckets[w.colorIndex(bin)].append(NSRect(x: px, y: mid - a, width: 1, height: max(1, 2 * a)))
                         } else {
                             wavePath.move(to: NSPoint(x: px, y: mid - a))
@@ -182,14 +182,14 @@ final class TimelineView: NSView {
                     wavePath.stroke()
                 }
             } else if s.audioPath(item.index) == nil {
-                ("Audio no encontrado" as NSString).draw(at: NSPoint(x: r.minX + 6, y: r.minY + header + 4),
+                ("Audio not found" as NSString).draw(at: NSPoint(x: r.minX + 6, y: r.minY + header + 4),
                                                          withAttributes: [.font: Theme.font(10), .foregroundColor: Theme.bass])
             }
             if seg.reversed {
                 ("◀︎ reverse" as NSString).draw(at: NSPoint(x: r.maxX - 60, y: r.maxY - 14), withAttributes: [.font: Theme.font(9), .foregroundColor: Theme.loop])
             }
         }
-        // Título
+        // Title
         NSGraphicsContext.saveGraphicsState()
         NSBezierPath(rect: full).addClip()
         let lib = s.libraryItem(for: t)
@@ -197,11 +197,11 @@ final class TimelineView: NSView {
         (name as NSString).draw(at: NSPoint(x: full.minX + 5, y: full.minY + 1),
                                 withAttributes: [.font: Theme.font(10, .medium), .foregroundColor: selected ? Theme.clipSelectedInk : Theme.clipText])
 
-        // Tramo resaltado (arrastrando sobre la pista)
+        // Highlighted range (dragging on the track)
         if let r = rangeSel, r.track == item.index {
             let hr = NSRect(x: x(r.a), y: full.minY + header, width: x(r.b) - x(r.a), height: full.height - header)
-            // Más oscuro que el resto de la pista (como el original) y con bordes, para que se vea
-            // también sobre una pista seleccionada y en cualquier skin.
+            // Darker than the rest of the track (as in the original) and with edges, so it shows
+            // on a selected track and in any skin.
             NSColor.black.withAlphaComponent(0.32).setFill(); hr.fill(using: .sourceOver)
             Theme.accent.setFill()
             NSRect(x: hr.minX, y: hr.minY, width: 2, height: hr.height).fill()
@@ -209,7 +209,7 @@ final class TimelineView: NSView {
             NSRect(x: hr.minX, y: hr.minY, width: hr.width, height: 2).fill()
         }
 
-        // Bucles: sombreado entre inicio y fin
+        // Loops: shading between start and end
         let starts = t.markers(MarkerKind.loopStart).map { item.toMix(Double($0.pos_us) * 1e-6) }.sorted()
         let ends = t.markers(MarkerKind.loopEnd).map { item.toMix(Double($0.pos_us) * 1e-6) }.sorted()
         for (a, b) in zip(starts, ends) where b > a {
@@ -217,7 +217,7 @@ final class TimelineView: NSView {
             NSRect(x: x(a), y: full.minY + header, width: x(b) - x(a), height: full.height - header).fill()
         }
 
-        // Envolventes: volumen (incluidos los automáticos de la transición) y EQ
+        // Envelopes: volume (including automatic transition volumes) and EQ
         let bodyTop = full.minY + header + 2, bodyH = full.height - header - 4
         func yFor(db: Double, range: Double) -> CGFloat { bodyTop + bodyH * CGFloat(min(1, max(0, -db / range))) }
         let vol = t.markers.filter { [MarkerKind.volume, MarkerKind.autoVolume, MarkerKind.autoVolumeIn].contains($0.type) }.stableSorted { $0.pos_us < $1.pos_us }
@@ -228,7 +228,7 @@ final class TimelineView: NSView {
             drawEnvelope(m.map { (item.toMix(Double($0.pos_us) * 1e-6), bodyTop + bodyH / 2 + CGFloat(-$0.value / 50) * bodyH / 2) }, color: color, full: full, baseline: nil)
         }
 
-        // Automatización del parámetro de efecto elegido en el rack (Effects Parameter Markers)
+        // Automation of the effect parameter chosen in the rack (Effects Parameter Markers)
         if let tp = s.trackedParam, tp.track == item.index {
             let key = tp.slot << 12 | UInt32(tp.param)
             let m = t.markers.filter { $0.type == MarkerKind.effectParam && $0.flag == key }.stableSorted { $0.pos_us < $1.pos_us }
@@ -236,7 +236,7 @@ final class TimelineView: NSView {
                          color: Theme.effect, full: full, baseline: nil)
         }
 
-        // Tempo (verde), etiquetas (bandera numerada), anclas (triángulos naranja)
+        // Tempo (green), labels (numbered flag), anchors (orange triangles)
         for m in t.markers(MarkerKind.tempo) {
             let px = x(item.toMix(Double(m.pos_us) * 1e-6))
             Theme.tempo.setFill(); NSRect(x: px, y: full.minY + header, width: 1, height: full.height - header).fill()
@@ -265,8 +265,8 @@ final class TimelineView: NSView {
         NSGraphicsContext.restoreGraphicsState()
     }
 
-    /// Barra de tempos: cada marcador de tempo de la mezcla como un «⊥ 139.99» verde (los de tempo
-    /// original, más apagados), como la fila inferior de la línea de tiempo del original.
+    /// Tempo bar: each mix tempo marker as a green “⊥ 139.99” (original-tempo ones
+    /// dimmer), like the bottom row of the original timeline.
     private func drawTempoLane(_ L: MixLayout, _ dirty: NSRect) {
         let r = NSRect(x: dirty.minX, y: laneTop, width: dirty.width, height: Self.tempoLaneHeight)
         Theme.header.setFill(); r.fill()
@@ -305,7 +305,7 @@ final class TimelineView: NSView {
         }
     }
 
-    // MARK: Interacción
+    // MARK: Interaction
 
     override func mouseDown(with e: NSEvent) {
         window?.makeFirstResponder(self)
@@ -324,9 +324,9 @@ final class TimelineView: NSView {
         Player.shared.seek(playhead)
     }
 
-    // MARK: Resaltar una parte de la pista arrastrando sobre ella (para soltar ahí un efecto)
+    // MARK: Highlight part of a track by dragging on it (to drop an effect there)
 
-    /// Tramo resaltado: pista e instantes de la mezcla (ajustados a la rejilla de Snap To).
+    /// Highlighted range: track and mix instants (snapped to the Snap To grid).
     var rangeSel: (track: Int, a: Double, b: Double)? {
         didSet { NotificationCenter.default.post(name: .selectionChanged, object: nil) }
     }
@@ -356,7 +356,7 @@ final class TimelineView: NSView {
         return MenuSpecs.timelineStrips.build()
     }
 
-    // MARK: Doble clic en un BPM de la barra de tempos: se escribe ahí mismo
+    // MARK: Double-click a BPM on the tempo bar: type it in place
 
     private var laneEditor: NSTextField?
     private func beginLaneEdit(_ pt: (track: Int, type: UInt32, mix: Double)) {
@@ -386,7 +386,7 @@ final class TimelineView: NSView {
     }
     override func cancelOperation(_ sender: Any?) { laneEditor?.removeFromSuperview(); laneEditor = nil }
 
-    // MARK: Soltar un efecto: en una pista (efecto de pista) o en el fondo (efecto del master)
+    // MARK: Drop an effect: on a track (track effect) or on the background (master effect)
 
     override func draggingEntered(_ s: NSDraggingInfo) -> NSDragOperation { s.draggingPasteboard.types?.contains(.mm8Effect) == true ? .copy : [] }
     override func draggingUpdated(_ s: NSDraggingInfo) -> NSDragOperation { .copy }
@@ -394,7 +394,7 @@ final class TimelineView: NSView {
         guard let name = s.draggingPasteboard.string(forType: .mm8Effect) else { return false }
         let p = convert(s.draggingLocation, from: nil)
         let hit = p.y >= Self.rulerHeight && p.y < laneTop ? trackRects.last { $0.rect.contains(p) }?.index : nil
-        // Sobre el tramo resaltado de esa pista: el efecto solo suena ahí.
+        // On that track’s highlighted range: the effect plays only there.
         if let r = rangeSel, r.track == hit, time(p.x) >= r.a, time(p.x) <= r.b {
             return EffectsActions.add(named: name, toTrack: hit, range: (r.a, r.b))
         }

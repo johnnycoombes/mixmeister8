@@ -1,7 +1,7 @@
-# Menús de MixMeister Fusion 7.8 — árbol completo
+# MixMeister Fusion 7.8 menus — complete tree
 
-Generado con `tools/menu_tree.py` desde los nibs (solo recursos). Orden, separadores, atajos y
-acción de cada ítem. Los menús sin título son contextuales; se identifican por su contenido.
+Generated with `tools/menu_tree.py` from the nibs (resources only). Order, separators, shortcuts, and
+action of each item. Untitled menus are contextual; they are identified by their content.
 
 ## OtherViews · uid 303
 - **Item1** → `_popUpItemAction:`

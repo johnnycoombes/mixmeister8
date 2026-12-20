@@ -1,4 +1,4 @@
-# Dónde difieren dos exportaciones: segundos con diferencia (> -60 dB respecto a la señal). Uso: difftramo.py a.wav b.wav
+# Where two exports differ: seconds with a difference (> -60 dB relative to the signal). Usage: difftramo.py a.wav b.wav
 import wave, sys, math
 A = wave.open(sys.argv[1]); B = wave.open(sys.argv[2]); sr = A.getframerate(); sw = A.getsampwidth()
 n = min(A.getnframes(), B.getnframes()) // sr
@@ -14,4 +14,4 @@ tramos = []
 for s in on:
     if tramos and s == tramos[-1][1] + 1: tramos[-1][1] = s
     else: tramos.append([s, s])
-print('segundos distintos:', len(on), 'tramos:', ' '.join('%d-%d' % (a, z + 1) for a, z in tramos) or 'ninguno')
+print('different seconds:', len(on), 'spans:', ' '.join('%d-%d' % (a, z + 1) for a, z in tramos) or 'none')

@@ -32,12 +32,12 @@ Chroma rotate(const Chroma& p, int tonic) {
 }  // namespace
 
 Chroma chromagram(std::span<const float> mono, int sr) {
-    // 1) Solo picos espectrales: la batería reparte energía por todo el espectro y aplana el
-    //    cromagrama (con todos los bins y amplitud log, MIREX 0,16 en GiantSteps: azar).
-    // 2) Afinación: desviación global en centésimas (media circular de los picos) y corrección.
-    // 3) Armónicos: un pico en f también es el 3.er armónico de f/3 (una quinta por debajo):
-    //    se le devuelve parte de su peso a esa clase.
-    // 4) Cada marco se normaliza a máx 1 para que los pasajes fuertes no decidan solos.
+    // 1) Spectral peaks only: drums spread energy across the whole spectrum and flatten the
+    //    chromagram (with all bins and log amplitude, MIREX 0.16 on GiantSteps: chance).
+    // 2) Tuning: global deviation in cents (circular mean of the peaks) and correction.
+    // 3) Harmonics: a peak at f is also the 3rd harmonic of f/3 (a fifth below):
+    //    part of its weight is given back to that class.
+    // 4) Each frame is normalized to max 1 so loud passages do not decide alone.
     Chroma c{};
     std::size_t n_fft = 1;
     while (n_fft * 3 < static_cast<std::size_t>(sr * 0.186 * 2)) n_fft <<= 1;  // ~186 ms
@@ -62,12 +62,12 @@ Chroma chromagram(std::span<const float> mono, int sr) {
             peaks.push_back({t, 69 + 12 * std::log2(f / 440.0), static_cast<double>(m[k])});
         }
     }
-    double cs = 0, sn = 0;  // media circular de la desviación respecto al semitono
+    double cs = 0, sn = 0;  // circular mean of the deviation from the nearest semitone
     for (const auto& p : peaks) {
         const double a = 2 * std::numbers::pi * (p.midi - std::round(p.midi));
         cs += p.mag * std::cos(a), sn += p.mag * std::sin(a);
     }
-    const double tuning = (cs != 0 || sn != 0) ? std::atan2(sn, cs) / (2 * std::numbers::pi) : 0.0;  // en semitonos
+    const double tuning = (cs != 0 || sn != 0) ? std::atan2(sn, cs) / (2 * std::numbers::pi) : 0.0;  // in semitones
     Chroma frame{};
     std::size_t cur = static_cast<std::size_t>(-1);
     auto flush = [&] {
@@ -83,7 +83,7 @@ Chroma chromagram(std::span<const float> mono, int sr) {
         frame[lo % 12] += w * wl;
         frame[(lo + 1) % 12] += w * (1 - wl);
     };
-    constexpr double kFifthBelow = 0.35;  // peso devuelto a f/3
+    constexpr double kFifthBelow = 0.35;  // weight given back to f/3
     for (const auto& p : peaks) {
         if (p.frame != cur) flush(), cur = p.frame;
         const double midi = p.midi - tuning;
@@ -108,9 +108,9 @@ KeyProfiles profiles_temperley() {
 }
 
 KeyProfiles profiles_giantsteps() {
-    // Mediana de los cromagramas rotados a C, por modo (método de Faraldo et al., 2016), sobre
-    // las 604 pistas anotadas de GiantSteps Key. MIREX en validación cruzada de 10 partes:
-    // 0,652 ± 0,047 (Krumhansl: 0,542; Temperley: 0,444). Rehacer: tools/evaluar_tonalidad.py
+    // Median of the chromagrams rotated to C, by mode (method of Faraldo et al., 2016), over
+    // the 604 annotated GiantSteps Key tracks. MIREX in 10-fold cross-validation:
+    // 0.652 ± 0.047 (Krumhansl: 0.542; Temperley: 0.444). Redo with: tools/evaluar_tonalidad.py
     return {{1.0000, 0.3696, 0.6435, 0.3600, 0.6998, 0.6584, 0.4145, 0.9190, 0.3997, 0.6396, 0.4396, 0.5351},
             {1.0000, 0.4495, 0.5853, 0.6858, 0.4760, 0.6727, 0.4334, 0.8712, 0.5633, 0.4599, 0.6522, 0.4536}};
 }
@@ -141,7 +141,7 @@ std::string Key::name() const {
 
 std::string Key::camelot() const {
     if (tonic < 0) return "?";
-    const int major_pc = minor ? (tonic + 3) % 12 : tonic;  // relativa mayor
+    const int major_pc = minor ? (tonic + 3) % 12 : tonic;  // relative major
     const int n = (7 * major_pc + 8) % 12;
     return std::to_string(n == 0 ? 12 : n) + (minor ? "A" : "B");
 }
@@ -166,9 +166,9 @@ double mirex_score(const Key& e, const Key& r) {
     if (e.tonic < 0 || r.tonic < 0) return 0;
     if (e.tonic == r.tonic && e.minor == r.minor) return 1.0;
     if (e.minor == r.minor && ((e.tonic - r.tonic + 12) % 12 == 7 || (r.tonic - e.tonic + 12) % 12 == 7)) return 0.5;
-    if (!r.minor && e.minor && e.tonic == (r.tonic + 9) % 12) return 0.3;  // relativa menor
-    if (r.minor && !e.minor && e.tonic == (r.tonic + 3) % 12) return 0.3;  // relativa mayor
-    if (e.tonic == r.tonic && e.minor != r.minor) return 0.2;              // paralela
+    if (!r.minor && e.minor && e.tonic == (r.tonic + 9) % 12) return 0.3;  // relative minor
+    if (r.minor && !e.minor && e.tonic == (r.tonic + 3) % 12) return 0.3;  // relative major
+    if (e.tonic == r.tonic && e.minor != r.minor) return 0.2;              // parallel
     return 0;
 }
 

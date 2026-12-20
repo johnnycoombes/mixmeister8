@@ -16,7 +16,7 @@ using Bytes = std::vector<std::uint8_t>;
 
 template <class T>
 T get(const Bytes& d, std::size_t p) {
-    if (p + sizeof(T) > d.size()) throw std::out_of_range("mmp: lectura fuera del bloque");
+    if (p + sizeof(T) > d.size()) throw std::out_of_range("mmp: read past end of chunk");
     T v;
     std::memcpy(&v, d.data() + p, sizeof(T));
     return v;
@@ -34,9 +34,9 @@ void parse_children(const Bytes& b, std::size_t p, std::size_t end, std::vector<
         RiffChunk c;
         c.id.assign(reinterpret_cast<const char*>(&b[p]), 4);
         const std::size_t len = le32(&b[p + 4]), body = p + 8;
-        if (body + len > end) throw std::runtime_error("mmp: bloque " + c.id + " sale del fichero");
+        if (body + len > end) throw std::runtime_error("mmp: chunk " + c.id + " extends past the file");
         if (c.id == "LIST" || c.id == "RIFF") {
-            if (len < 4) throw std::runtime_error("mmp: LIST sin tipo");
+            if (len < 4) throw std::runtime_error("mmp: LIST without type");
             c.type.assign(reinterpret_cast<const char*>(&b[body]), 4);
             parse_children(b, body + 4, body + len, c.children);
         } else {
@@ -45,7 +45,7 @@ void parse_children(const Bytes& b, std::size_t p, std::size_t end, std::vector<
         out.push_back(std::move(c));
         p = body + len + (len & 1);
     }
-    if (p != end && p + 1 != end) throw std::runtime_error("mmp: restos sin bloque al final de una lista");
+    if (p != end && p + 1 != end) throw std::runtime_error("mmp: leftover bytes without a chunk at the end of a list");
 }
 
 void emit(const RiffChunk& c, Bytes& out) {
@@ -95,7 +95,7 @@ const RiffChunk* RiffChunk::find(const std::string& key) const {
 RiffChunk parse_riff(const Bytes& b) {
     std::vector<RiffChunk> top;
     parse_children(b, 0, b.size(), top);
-    if (top.size() != 1 || top[0].id != "RIFF") throw std::runtime_error("mmp: no es un fichero RIFF");
+    if (top.size() != 1 || top[0].id != "RIFF") throw std::runtime_error("mmp: not a RIFF file");
     return std::move(top[0]);
 }
 
@@ -107,18 +107,18 @@ Bytes serialize_riff(const RiffChunk& root) {
 
 Bytes read_file(const std::string& path) {
     std::ifstream f(path, std::ios::binary);
-    if (!f) throw std::runtime_error("no se puede abrir: " + path);
+    if (!f) throw std::runtime_error("cannot open: " + path);
     return Bytes{std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
 }
 
 void write_file(const std::string& path, const Bytes& bytes) {
-    // Se escribe a un temporal y se renombra: un corte a mitad no deja la lista estropeada.
+    // Write to a temp file and rename: a crash mid-write does not leave a damaged playlist.
     const std::string tmp = path + ".mm8tmp";
     {
         std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        if (!f) throw std::runtime_error("no se puede escribir: " + path);
+        if (!f) throw std::runtime_error("cannot write: " + path);
         f.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-        if (!f) throw std::runtime_error("error al escribir: " + path);
+        if (!f) throw std::runtime_error("write error: " + path);
     }
     std::filesystem::rename(tmp, path);
 }
@@ -165,31 +165,31 @@ Bytes to_utf16(const std::string& s) {
     return out;
 }
 
-// ------------------------------------------------------------------- piezas ---------------------
+// ------------------------------------------------------------------- pieces ---------------------
 
 const char* marker_name(std::uint32_t t) {
     switch (t) {
-        case kIntroAnchor: return "ancla de entrada";
-        case kOutroAnchor: return "ancla de salida";
-        case kAutoVolumeIn: return "volumen automático (entrada)";
-        case kAutoVolume: return "volumen automático";
-        case kVolume: return "volumen";
-        case kTreble: return "agudos";
-        case kMidrange: return "medios";
-        case kBass: return "graves";
+        case kIntroAnchor: return "intro anchor";
+        case kOutroAnchor: return "outro anchor";
+        case kAutoVolumeIn: return "auto volume (in)";
+        case kAutoVolume: return "auto volume";
+        case kVolume: return "volume";
+        case kTreble: return "treble";
+        case kMidrange: return "midrange";
+        case kBass: return "bass";
         case kTempo: return "tempo";
-        case kOriginalTempo: return "tempo original";
-        case kLabel: return "etiqueta";
-        case kEffectParam: return "parámetro de efecto";
-        case kMeasure: return "compás";
-        case kLoopStart: return "inicio de bucle";
-        case kLoopEnd: return "fin de bucle";
-        default: return "desconocido";
+        case kOriginalTempo: return "original tempo";
+        case kLabel: return "label";
+        case kEffectParam: return "effect parameter";
+        case kMeasure: return "bar";
+        case kLoopStart: return "loop start";
+        case kLoopEnd: return "loop end";
+        default: return "unknown";
     }
 }
 
-// TRKM: +0 u16 tamaño (0x20) · +2 u16 versión (1) · +4 u32 tipo · +8 i64 posición µs ·
-//       +16 u32 indicador · +20 f32 valor · etiquetas: +24 u32 caracteres con el cero, +32 UTF-16.
+// TRKM: +0 u16 size (0x20) · +2 u16 version (1) · +4 u32 type · +8 i64 position µs ·
+//       +16 u32 flag · +20 f32 value · labels: +24 u32 characters including the zero, +32 UTF-16.
 Marker Marker::decode(const Bytes& d) {
     Marker m;
     m.raw = d;
@@ -224,9 +224,9 @@ Bytes Marker::encode() const {
     return d;
 }
 
-// TRKS: +0 u16 tamaño (0x20) · +2 u16 bit 0 = al revés · +4 u32 clase (1 principal, 2 overlay) ·
-//       +8 i64 inicio µs · +16 i64 fin µs · +24 i64 arranque · overlays: +32 u16 2, u16 0x12 ·
-//       +36 i32 compás · +40 f32 fracción · +44 f64 velocidad.
+// TRKS: +0 u16 size (0x20) · +2 u16 bit 0 = reversed · +4 u32 class (1 main, 2 overlay) ·
+//       +8 i64 start µs · +16 i64 end µs · +24 i64 anchor · overlays: +32 u16 2, u16 0x12 ·
+//       +36 i32 bar · +40 f32 fraction · +44 f64 rate.
 Segment Segment::decode(const Bytes& d) {
     Segment s;
     s.raw = d;
@@ -263,9 +263,9 @@ Bytes Segment::encode() const {
     return d;
 }
 
-// EFXT: +0 u32 36 (cabecera) · +4 identificador VST · +20 u32 hueco · +24 u32 indicadores ·
-//       +28 u32 bytes de parámetros · +32 u32 caracteres del nombre con el cero ·
-//       +36 parámetros f32 · luego el nombre en UTF-16.
+// EFXT: +0 u32 36 (header) · +4 VST identifier · +20 u32 slot · +24 u32 flags ·
+//       +28 u32 parameter bytes · +32 u32 name characters including the zero ·
+//       +36 f32 parameters · then the name in UTF-16.
 Effect Effect::decode(const Bytes& d) {
     Effect e;
     e.raw = d;
@@ -321,12 +321,12 @@ std::vector<Segment> PlaylistTrack::segments() const {
     return out;
 }
 
-// ------------------------------------------------------------------- lista ----------------------
+// ------------------------------------------------------------------- playlist ----------------------
 
 namespace {
 
-// TRKH (56 bytes): +8 identificador del audio (16) · +24 u32 BPM×1000 · +34 u16 estilo
-// (1 principal, 2 overlay) · +40 f32 ajuste de tono en semitonos. El resto se conserva.
+// TRKH (56 bytes): +8 audio identifier (16) · +24 u32 BPM×1000 · +34 u16 style
+// (1 main, 2 overlay) · +40 f32 key adjustment in semitones. The rest is kept.
 PlaylistTrack decode_track(const RiffChunk& trki) {
     PlaylistTrack t;
     for (const auto& c : trki.children) {
@@ -369,7 +369,7 @@ PlaylistTrack decode_track(const RiffChunk& trki) {
 Bytes encode_header(const PlaylistTrack& t) {
     Bytes d = t.header_raw;
     if (d.size() < 56) {
-        // Pista nueva: valores que MixMeister 7.8 escribe por defecto (observados).
+        // New track: values MixMeister 7.8 writes by default (observed).
         d.assign(56, 0);
         put<std::uint32_t>(d, 0, 0x38);
         put<std::uint16_t>(d, 32, 2);
@@ -397,7 +397,7 @@ RiffChunk encode_track(const PlaylistTrack& t) {
     Bytes th(8, 0);
     put(th, 0, t.bar_us);
     tktm.children.push_back(leaf("TKTH", th));
-    // Orden leído si sigue valiendo para lo que hay; si no, marcadores y luego segmentos.
+    // Read order if it still matches what is there; otherwise markers then segments.
     std::size_t nm = 0, ns = 0;
     for (bool seg : t.tempo_order) (seg ? ns : nm)++;
     if (nm == t.beat_markers.size() && ns == t.source_segments.size()) {
@@ -423,7 +423,7 @@ RiffChunk encode_track(const PlaylistTrack& t) {
 Playlist parse_playlist(const Bytes& bytes) {
     Playlist p;
     p.source = parse_riff(bytes);
-    if (p.source.type != "MXMP") throw std::runtime_error("no es una lista de MixMeister (RIFF/MXMP)");
+    if (p.source.type != "MXMP") throw std::runtime_error("not a MixMeister playlist (RIFF/MXMP)");
     for (const auto& c : p.source.children) {
         if (c.type == "TRKL") {
             for (const auto& k : c.children)
@@ -474,8 +474,8 @@ Bytes encode_tweak(PlaylistTrack t) {
 
 PlaylistTrack decode_tweak(const Bytes& bytes) {
     const RiffChunk root = parse_riff(bytes);
-    if (root.type != "MMDM") throw std::runtime_error("no es un Tweak de MixMeister (RIFF/MMDM)");
-    return decode_track(root);   // los TRKM/TRKS sueltos del final no son hijos que lea decode_track
+    if (root.type != "MMDM") throw std::runtime_error("not a MixMeister Tweak (RIFF/MMDM)");
+    return decode_track(root);   // the loose TRKM/TRKS at the end are not children that decode_track reads
 }
 
 Bytes serialize_playlist(const Playlist& p) {
@@ -494,15 +494,15 @@ Bytes serialize_playlist(const Playlist& p) {
     put<std::uint32_t>(vr, 0, 12), put(vr, 4, p.version[0]), put(vr, 8, p.version[1]);
     RiffChunk mmvr = leaf("MMVR", vr);
 
-    // Orden de los bloques de primer nivel: el del fichero leído; bloques que no conocemos, se
-    // conservan en su sitio.
+    // Order of top-level chunks: that of the file as read; chunks we do not know are
+    // kept in place.
     if (p.source.children.empty()) {
         root.children = {std::move(trkl), std::move(glbl), std::move(mmvr)};
     } else {
         for (const auto& c : p.source.children) {
             if (c.type == "TRKL") root.children.push_back(trkl);
             else if (c.type == "GLBL") {
-                // GBIN y EFXT van en el orden en que estaban.
+                // GBIN and EFXT stay in the order they were in.
                 RiffChunk g = list("GLBL");
                 std::size_t e = 0;
                 bool gbin = false;
@@ -526,7 +526,7 @@ Bytes serialize_playlist(const Playlist& p) {
 
 void write_playlist(const std::string& path, const Playlist& p) { write_file(path, serialize_playlist(p)); }
 
-// ------------------------------------------------------------------- compatibilidad -------------
+// ------------------------------------------------------------------- compatibility -------------
 
 std::vector<MmpTrack> read_mmp(const std::string& path) {
     const Playlist p = read_playlist(path);

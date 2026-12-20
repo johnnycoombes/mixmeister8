@@ -1,6 +1,6 @@
 #!/bin/sh
-# Compara el motor con los .mxm de MixMeister: cada audio con su .mxm al lado (mismo nombre).
-# Uso: sh tools/validar.sh carpeta [carpeta...]   (necesita build/mmn compilado)
+# Compare the engine with MixMeister .mxm files: each audio file with its .mxm beside it (same name).
+# Usage: sh tools/validar.sh folder [folder...]   (needs a compiled build/mmn)
 set -e
 D="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${OUT:-validacion.tsv}"

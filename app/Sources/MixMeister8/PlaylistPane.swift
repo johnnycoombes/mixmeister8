@@ -1,19 +1,19 @@
 import AppKit
 
-/// Las 13 transiciones de MixMeister, con sus nombres exactos (las listas las guardan por nombre).
+/// MixMeister’s 13 transitions, with their exact names (playlists store them by name).
 enum Transitions {
     static let names = ["No Transition", "Simple Full", "Simple Cut", "Simple Crossfade", "Beatmix Full", "Beatmix Cut",
                         "Beatmix 8", "Beatmix 16", "Beatmix 32", "Beatmix 64", "Beatmix Ping Pong", "Beatmix Bass Swap", "Pause"]
     static let `default` = "Beatmix 8"
 }
 
-/// Panel de la lista (arriba a la derecha): transporte, tabla con TRANSITION editable por fila.
+/// Playlist pane (top right): transport, table with TRANSITION editable per row.
 final class PlaylistPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMenuItemValidation {
     let table = NSTableView()
     private let scroll = NSScrollView()
     private var visible: [(key: String, width: CGFloat)] = []
-    /// «stop:» también es una acción de NSApplication (para la app entera): este botón va siempre
-    /// dirigido al reproductor (AppDelegate.stop), nunca por la cadena de respuesta.
+    /// “stop:” is also an NSApplication action (stops the whole app): this button always
+    /// targets the player (AppDelegate.stop), never the responder chain.
     let stopButton = ToolButton(symbol: "stop.fill", tip: "Stop", action: NSSelectorFromString("stop:"), size: 13)
     private let playButton = ToolButton(symbol: "play.fill", tip: "Play/Pause", action: NSSelectorFromString("playPause:"), size: 14)
 
@@ -31,8 +31,8 @@ final class PlaylistPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NS
             ToolButton(symbol: "forward.end.fill", tip: "Next Track", action: NSSelectorFromString("nextTrack:")),
             ToolButton(symbol: "arrow.triangle.merge", tip: "Mix Now (F6)", action: NSSelectorFromString("mixNow:")),
         ]
-        // Arriba a la derecha, como en el original: «Export playlist to a file or iTunes» y «Burn
-        // Playlist onto an Audio CD».
+        // Top right, as in the original: “Export playlist to a file or iTunes” and “Burn
+        // Playlist onto an Audio CD”.
         let export = ToolButton(symbol: "square.and.arrow.up", tip: "Export playlist to a file or iTunes", action: NSSelectorFromString("exportChooser:"))
         let burn = ToolButton(symbol: "opticaldisc", tip: "Burn Playlist onto an Audio CD", action: NSSelectorFromString("burnCD:"))
         let stack = NSStackView(views: buttons + [NSView(), export, burn])
@@ -98,7 +98,7 @@ final class PlaylistPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NS
         Session.shared.selectedTrack = table.selectedRow >= 0 ? table.selectedRow : nil
     }
 
-    // MARK: Columnas
+    // MARK: Columns
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if let a = item.action, let d = Columns.byToggle(NSStringFromSelector(a)) {
@@ -141,7 +141,7 @@ final class PlaylistPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NS
     @objc func toggleUser1(_ s: Any?) { toggle("toggleUser1:") }
     @objc func toggleUser2(_ s: Any?) { toggle("toggleUser2:") }
 
-    // MARK: Tabla
+    // MARK: Table
 
     func numberOfRows(in tv: NSTableView) -> Int { Session.shared.doc.tracks.count }
 
@@ -158,10 +158,10 @@ final class PlaylistPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NS
             p.wantsLayer = true
             p.layer?.backgroundColor = (t.overlay ? Theme.overlay : Theme.accentDeep).cgColor
             p.layer?.cornerRadius = 3
-            p.appearance = NSAppearance(named: .darkAqua)     // texto claro sobre la pastilla en cualquier skin
+            p.appearance = NSAppearance(named: .darkAqua)     // light text on the pill in any skin
             let current = t.transition_out ?? (row == s.doc.tracks.count - 1 ? "" : Transitions.default)
             var names = Transitions.names
-            if !current.isEmpty, !names.contains(current) { names.append(current) }   // «Beatmix Custom»…
+            if !current.isEmpty, !names.contains(current) { names.append(current) }   // “Beatmix Custom”…
             p.addItems(withTitles: names)
             if current.isEmpty { p.selectItem(at: -1); p.isEnabled = row < s.doc.tracks.count - 1 } else { p.selectItem(withTitle: current) }
             p.tag = row
@@ -191,8 +191,8 @@ final class PlaylistPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NS
         }
         f.alignment = Columns.def(key)?.numeric == true ? .right : .left
         f.font = Columns.def(key)?.numeric == true ? Theme.mono(11.5) : Theme.font(11.5)
-        f.textColor = found ? (t.overlay ? Theme.volume : Theme.text) : Theme.bass   // en rojo: audio no encontrado
-        f.toolTip = found ? s.audioPath(row) : "No se encuentra el audio: \(t.path)"
+        f.textColor = found ? (t.overlay ? Theme.volume : Theme.text) : Theme.bass   // in red: audio not found
+        f.toolTip = found ? s.audioPath(row) : "Audio not found: \(t.path)"
         return f
     }
 

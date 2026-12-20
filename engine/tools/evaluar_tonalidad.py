@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Evalúa la tonalidad sobre un corpus anotado (p. ej. GiantSteps) con la métrica MIREX.
+"""Evaluate key detection on an annotated corpus (e.g. GiantSteps) with the MIREX metric.
 
-Entradas:
-  cromas.tsv       salida de `mmn key --chroma`: fichero  nombre  camelot  margen  12 valores
-  anotaciones.tsv  id  "C minor"  (id = nombre de fichero sin extensión)
-Compara perfiles publicados con perfiles aprendidos (mediana del cromagrama rotado a C por
-modo, como en Faraldo 2016) en validación cruzada de 10 partes.
+Inputs:
+  cromas.tsv       output of `mmn key --chroma`: file  name  camelot  margin  12 values
+  anotaciones.tsv  id  "C minor"  (id = filename without extension)
+Compares published profiles with learned profiles (median of the chromagram rotated to C by
+mode, as in Faraldo 2016) in 10-fold cross-validation.
 
-Uso: python3 tools/evaluar_tonalidad.py cromas.tsv anotaciones.tsv
+Usage: python3 tools/evaluar_tonalidad.py cromas.tsv anotaciones.tsv
 """
 import csv
 import sys
@@ -56,7 +56,7 @@ def estimate(c, prof):
 
 
 def learn(C, refs):
-    """Perfil por modo = mediana de los cromagramas rotados a C (como Faraldo 2016, 'edma')."""
+    """Profile per mode = median of chromagrams rotated to C (as in Faraldo 2016, 'edma')."""
     out = []
     for mode in (False, True):
         rows = [np.roll(c, -t) for c, (t, m) in zip(C, refs) if m == mode]
@@ -77,7 +77,7 @@ def main(cpath, apath):
             C.append(np.array(r[4:16], float))
             refs.append(ann[key])
     C = np.array(C)
-    print(f"pistas: {len(C)}")
+    print(f"tracks: {len(C)}")
     print(f"Krumhansl: MIREX {score(C, refs, KK):.3f}")
     print(f"Temperley: MIREX {score(C, refs, TEMP):.3f}")
     idx = np.random.default_rng(0).permutation(len(C))
@@ -87,11 +87,11 @@ def main(cpath, apath):
         tr = np.setdiff1d(idx, te)
         p = learn(C[tr], [refs[i] for i in tr])
         s.append(score(C[te], [refs[i] for i in te], p))
-    print(f"perfil aprendido (mediana): MIREX en validación cruzada {np.mean(s):.3f} ± {np.std(s):.3f}")
+    print(f"learned profile (median): MIREX in cross-validation {np.mean(s):.3f} ± {np.std(s):.3f}")
     p = learn(C, refs)
     exact = np.mean([estimate(c, p) == r for c, r in zip(C, refs)])
-    print(f"  exactas (en muestra) {exact:.3f}")
-    for name, v in zip(("mayor", "menor"), p):
+    print(f"  exact (in-sample) {exact:.3f}")
+    for name, v in zip(("major", "minor"), p):
         print(f"  {name}: {{" + ", ".join(f"{x:.4f}" for x in v / v.max()) + "}")
 
 

@@ -1,4 +1,4 @@
-// Transición entre dos pistas: tempo al principio y al final, y golpes alineados en el solape.
+// Transition between two tracks: tempo at the start and at the end, and hits aligned in the overlap.
 #include "doctest.h"
 #include "mmn/mix.hpp"
 
@@ -31,15 +31,15 @@ std::vector<float> groove(double bpm, double first, double seconds, int sr, doub
     long k = 0;
     for (double t = first; t < seconds; t += P, ++k) {
         const double tj = t + jit(rng);
-        hit(tj, 60, 0.08, 0.9f, false);  // bombo
-        // charles: ruido corto en la corchea
+        hit(tj, 60, 0.08, 0.9f, false);  // kick
+        // hi-hat: short noise on the eighth
         for (double h : {tj, tj + P / 2}) {
             const long s0 = std::lround(h * sr);
             for (long i = 0; i < static_cast<long>(0.03 * sr); ++i)
                 if (s0 + i >= 0 && s0 + i < static_cast<long>(x.size()))
                     x[s0 + i] += 0.15f * u(rng) * std::exp(-static_cast<float>(i) / (0.008f * sr));
         }
-        if (((k - bar_phase) % 4 + 4) % 4 == 0) {  // cambio de bajo/acorde al abrir compás
+        if (((k - bar_phase) % 4 + 4) % 4 == 0) {  // bass/chord change at the start of the bar
             const double root = 55.0 * std::pow(2.0, ((k / 4) % 3) * 3 / 12.0);
             hit(tj, root, 1.2, 0.5f, true);
             hit(tj, root * 3, 1.0, 0.15f, true);
@@ -68,20 +68,20 @@ Buffer slice(const Buffer& b, double from, double to) {
 
 }  // namespace
 
-TEST_CASE("Transición 124 → 130: tempo de cada lado y golpes alineados en el solape") {
+TEST_CASE("Transition 124 → 130: tempo on each side and hits aligned in the overlap") {
     const Track a = make(124, 75, 1), b = make(130, 75, 2);
     REQUIRE(std::abs(a.grid.bpm - 124) < 0.02);
     REQUIRE(std::abs(b.grid.bpm - 130) < 0.02);
     TransitionInfo info;
     const Buffer out = render_transition(a, b, &info);
-    CHECK(std::abs(info.length_s - 32 * 60.0 / 127.0) < 0.2);  // rampa: entre 32 tiempos a 124 y a 130
+    CHECK(std::abs(info.length_s - 32 * 60.0 / 127.0) < 0.2);  // ramp: between 32 beats at 124 and at 130
     const auto head = analyze_rhythm(slice(out, 0, info.start_s).ch[0], 44100).grid;
     const auto tail = analyze_rhythm(slice(out, info.start_s + info.length_s, info.total_s).ch[0], 44100).grid;
-    INFO("principio " << head.bpm << ", final " << tail.bpm);
+    INFO("start " << head.bpm << ", end " << tail.bpm);
     CHECK(std::abs(head.bpm - 124) < 0.05);
     CHECK(std::abs(tail.bpm - 130) < 0.05);
-    // En el solape, los ataques fuertes deben caer en los tiempos (bombo) o medios tiempos
-    // (charles) de la rampa. Si las dos pistas no estuvieran cuadradas, saldrían en medio.
+    // In the overlap, strong attacks should fall on the beats (kick) or half-beats
+    // (hi-hat) of the ramp. If the two tracks were not locked, they would land in between.
     const auto env = onset_envelope(slice(out, info.start_s, info.start_s + info.length_s).ch[0], 44100);
     const double ta = 124, tb = 130, L = 32;
     auto beat_time = [&](double beta) { return 60.0 * L / (tb - ta) * std::log((ta + (tb - ta) * beta / L) / ta); };
@@ -93,7 +93,7 @@ TEST_CASE("Transición 124 → 130: tempo de cada lado y golpes alineados en el 
         for (int k = 0; k <= 64; ++k) best = std::min(best, std::abs(env.time(i) - beat_time(0.5 * k)));
         if (best < 0.015) ++aligned;
     }
-    INFO(aligned << " de " << peaks << " ataques sobre un tiempo o medio tiempo");
+    INFO(aligned << " of " << peaks << " attacks on a beat or half-beat");
     CHECK(peaks >= 28);
     CHECK(aligned >= peaks * 9 / 10);
 }

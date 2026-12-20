@@ -1,46 +1,46 @@
 # MixMeister 8
 
-Continuación de **MixMeister Fusion 7.8** con la misma operativa y los mismos ficheros, imagen renovada y versión 8 (plan y estado: `docs/03-MIXMEISTER8.md`). Reconstrucción nativa en macOS (Intel y Apple
-Silicon), con un motor de análisis y mezcla escrito desde cero y validado contra lo que el
-propio MixMeister dejó en tu biblioteca.
+Continuation of **MixMeister Fusion 7.8** with the same workflow and the same files, a refreshed look, and version 8 (plan and status: `docs/03-MIXMEISTER8.md`). Native rebuild on macOS (Intel and Apple
+Silicon), with an analysis and mixing engine written from scratch and validated against what
+MixMeister itself left in your library.
 
-Repositorio: https://github.com/osalgado50/mixmeister8 (antes `mmstudio-next`; en el Mac la
-carpeta de trabajo sigue siendo `~/dev/mm8/mmstudio-next`).
+Repository: https://github.com/osalgado50/mixmeister8 (formerly `mmstudio-next`; on the Mac the
+working folder is still `~/dev/mm8/mmstudio-next`).
 
-MixMeister está en *end-of-life*: el binario es solo Intel y **macOS 27 es la última versión
-con Rosetta 2 para apps Intel**.
+MixMeister is *end-of-life*: the binary is Intel-only and **macOS 27 is the last version
+with Rosetta 2 for Intel apps**.
 
-## Estado
+## Status
 
-| Pieza | Estado | Medido contra |
+| Piece | Status | Measured against |
 |---|---|---|
-| Lectura de audio | MP3, WAV; en macOS también M4A/AAC/ALAC/AIFF/FLAC | — |
-| Tempo | **98,6 %** al mismo nivel métrico, mediana **0,005 BPM** | 212 pistas con su `.mxm` |
-| Fase (dónde cae el tiempo) | **86 %** | ídem |
-| Compás | **79 %** | ídem |
-| Tonalidad + Camelot | MIREX **0,652** | 604 pistas de GiantSteps Key |
-| Ventanas de mezcla (8 compases) | entrada 60 % exacta / 88 % ±1 compás; salida 77 % | 195 pistas con su `.mxm` |
-| Cambio de tempo sin cambiar el tono | WSOLA; tono < 1 Hz de error a ±12 % | pruebas sintéticas |
-| Transición entre dos pistas | rampa de tempo, golpes cuadrados, sin saturar | pruebas + escucha |
-| Sesiones `.mmp` de MixMeister | se leen, se encuentra el audio, se renderizan con `.cue` | lista de muestra del instalador |
-| Listas `.mmp`: lectura y **escritura** sin pérdidas | 652/652 idénticas al byte | 627 listas reales 2008-2026 + experimentos en MixMeister 7.8 |
-| App MixMeister 8 (fase 1) | menús exactos, biblioteca, lista, línea de tiempo | Spinning310 frente a MixMeister 7.8 |
-| Reproducción en directo | fase 2 | — |
+| Audio reading | MP3, WAV; on macOS also M4A/AAC/ALAC/AIFF/FLAC | — |
+| Tempo | **98.6%** at the same metric level, median **0.005 BPM** | 212 tracks with their `.mxm` |
+| Phase (where the beat falls) | **86%** | same |
+| Bar | **79%** | same |
+| Key + Camelot | MIREX **0.652** | 604 tracks from GiantSteps Key |
+| Mix windows (8 bars) | in 60% exact / 88% ±1 bar; out 77% | 195 tracks with their `.mxm` |
+| Tempo change without changing pitch | WSOLA; pitch < 1 Hz error at ±12% | synthetic tests |
+| Transition between two tracks | tempo ramp, square hits, no clipping | tests + listening |
+| MixMeister `.mmp` sessions | read, audio is found, rendered with `.cue` | sample playlist from the installer |
+| `.mmp` playlists: lossless **read and write** | 652/652 byte-identical | 627 real playlists 2008-2026 + experiments in MixMeister 7.8 |
+| MixMeister 8 app (phase 1) | exact menus, library, playlist, timeline | Spinning310 vs MixMeister 7.8 |
+| Live playback | phase 2 | — |
 
-Cifras completas y método: `engine/docs/VALIDACION.md`.
+Full figures and method: `engine/docs/VALIDATION.md`.
 
-## Estructura
+## Structure
 
-- `engine/` — el motor (C++20, sin dependencias salvo dos cabeceras: minimp3 y doctest).
-- `docs/00-INSTALADOR.md` — qué hay dentro del `.pkg` de MixMeister y por qué no tiene futuro tal cual.
-- `docs/01-MAPA-FUNCIONAL.md` — las 56 funciones del original y su estado: la lista de paridad.
-- `docs/02-ARQUITECTURA.md` — capas nuevas frente a las originales.
-- `docs/03-MIXMEISTER8.md` — plan de paridad por fases y estado de la app.
-- `app/` y `Package.swift` — la app de macOS (Swift/AppKit sobre el motor).
-- `docs/spec/` — interfaz (29 nibs), menús completos de Fusion, formato `.mmp`, catálogo, modelo de datos y cadenas, decodificados.
-- `tools/` — extracción del instalador (`extraer.sh` y auxiliares).
+- `engine/` — the engine (C++20, no dependencies except two headers: minimp3 and doctest).
+- `docs/00-INSTALLER.md` — what is inside the MixMeister `.pkg` and why it has no future as-is.
+- `docs/01-FUNCTIONAL-MAP.md` — the 56 functions of the original and their status: the parity list.
+- `docs/02-ARCHITECTURE.md` — new layers vs the original ones.
+- `docs/03-MIXMEISTER8.md` — phased parity plan and app status.
+- `app/` and `Package.swift` — the macOS app (Swift/AppKit on the engine).
+- `docs/spec/` — interface (29 nibs), complete Fusion menus, `.mmp` format, catalog, data model and strings, decoded.
+- `tools/` — installer extraction (`extraer.sh` and helpers).
 
-## Compilar y probar (en el Mac, Terminal)
+## Build and test (on the Mac, Terminal)
 
 ```bash
 cd engine
@@ -49,22 +49,22 @@ cmake --build build -j
 ./build/mmn_tests
 ```
 
-## Usar
+## Use
 
 ```bash
-./build/mmn analyze pista.mp3                  # tempo, fase, compás
-./build/mmn key pista.mp3                      # tonalidad y Camelot
-./build/mmn transicion a.mp3 b.mp3 mezcla.wav  # A → B cuadradas
-./build/mmn sesion lista.mmp mezcla.wav ~/Music   # una sesión de MixMeister entera (+ .cue)
+./build/mmn analyze track.mp3                  # tempo, phase, bar
+./build/mmn key track.mp3                      # key and Camelot
+./build/mmn transicion a.mp3 b.mp3 mix.wav     # A → B beat-aligned
+./build/mmn sesion playlist.mmp mix.wav ~/Music   # a whole MixMeister session (+ .cue)
 ```
 
-## Frontera legal
+## Legal boundary
 
-Se leen metadatos, recursos y ficheros de datos del original y se estudia su comportamiento
-(Directiva 2009/24/CE, art. 5.3), y se leen sus formatos para interoperar (art. 6). No se
-descompila código para copiarlo, no se toca PACE Eden y no se reutilizan marca, skins,
-iconos, efectos ni textos del original. El motor no contiene código de MixMeister, de mm2027
-ni de proyectos GPL.
+Metadata, resources, and data files of the original are read and its behavior is studied
+(Directive 2009/24/EC, art. 5.3), and its formats are read for interoperability (art. 6).
+Code is not decompiled to copy it, PACE Eden is not touched, and the original's brand, skins,
+icons, effects, or texts are not reused. The engine contains no MixMeister, mm2027,
+or GPL project code.
 
-- [docs/04-MEJORAS.md](docs/04-MEJORAS.md): mejoras sobre el original (calidad de audio, sincronía, velocidad, estabilidad, LUFS, grabación, FLAC/48 kHz, sugerencias) con sus mediciones.
-- [tests/regresion.sh](tests/regresion.sh): pruebas de regresión de punta a punta en el Mac (`sh tests/regresion.sh` desde la carpeta del repositorio, con la app compilada en `build/`).
+- [docs/04-IMPROVEMENTS.md](docs/04-IMPROVEMENTS.md): improvements over the original (audio quality, sync, speed, stability, LUFS, recording, FLAC/48 kHz, suggestions) with their measurements.
+- [tests/regresion.sh](tests/regresion.sh): end-to-end regression tests on the Mac (`sh tests/regresion.sh` from the repository folder, with the app built in `build/`).

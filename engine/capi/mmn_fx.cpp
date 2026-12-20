@@ -1,6 +1,6 @@
-// Efectos propios de MixMeister 8 (sustituyen a los AIR/NewBlue del original, que tienen licencia
-// y no se pueden incluir). Procesado por bloques, en el sitio, sin reservar memoria al procesar.
-// Todos los parámetros llegan normalizados 0..1; aquí se convierten a sus unidades.
+// MixMeister 8 built-in effects (they replace the original AIR/NewBlue ones, which are licensed
+// and cannot be included). Block processing, in place, with no allocation while processing.
+// All parameters arrive normalized 0..1; here they are converted to their units.
 #include "mmn_c.h"
 
 #include <algorithm>
@@ -15,7 +15,7 @@ constexpr double kPi = 3.14159265358979323846;
 inline double expmap(double v, double lo, double hi) { return lo * std::pow(hi / lo, std::clamp(v, 0.0, 1.0)); }
 inline double lin(double v, double lo, double hi) { return lo + (hi - lo) * std::clamp(v, 0.0, 1.0); }
 
-/// Filtro de estado variable (TPT, Zavalishin): paso bajo, banda y alto a la vez.
+/// State-variable filter (TPT, Zavalishin): low-pass, band-pass, and high-pass at once.
 struct Svf {
     double ic1 = 0, ic2 = 0;
     void run(double x, double g, double k, double& lp, double& bp, double& hp) {
@@ -33,10 +33,10 @@ struct Fx {
     int kind = 0;
     double sr = 44100;
     int ch = 2;
-    std::array<float, 8> p{};        // parámetros normalizados
-    std::array<double, 8> s{};       // valores suavizados
+    std::array<float, 8> p{};        // normalized parameters
+    std::array<double, 8> s{};       // smoothed values
     double phase = 0;
-    // retardo (flanger, stereoizer)
+    // delay (flanger, stereoizer)
     std::vector<float> buf[2];
     std::size_t w = 0;
     double fb[2] = {0, 0};
@@ -46,8 +46,8 @@ struct Fx {
     // fuzz-wah, filter gate
     Svf svf[2];
     double gate = 1;
-    // ganancia sin escalones y limitador
-    double gain = -1;               // -1 = sin iniciar
+    // zipper-free gain and limiter
+    double gain = -1;               // -1 = not started
     double lim_gain = 1, lim_target = 1;
     int lim_hold = 0;
     std::size_t lim_len = 0;
@@ -73,12 +73,12 @@ const float kDefaults[8][8] = {
     {0.4f, 0.4f, 0.5f, 0.35f, 0.7f, 1.0f},     // fuzz-wah: drive, freq, reso, lfo rate, lfo depth, mix
     {0.55f, 0.3f, 0.0f, 0.5f, 0.0f, 1.0f},     // filter gate: cutoff, reso, type, rate, depth, mix
     {0.5f, 0.2f, 1.0f},                        // stereoizer: width (0.5 = 100 %), haas, mix
-    {0.25f},                                   // ganancia: 0.25 = ×1 (0 dB)
-    {0.975f, 0.5f},                            // limitador: umbral (−0,3 dBFS), release (100 ms)
+    {0.25f},                                   // gain: 0.25 = ×1 (0 dB)
+    {0.975f, 0.5f},                            // limiter: threshold (−0.3 dBFS), release (100 ms)
 };
 
-/// Ganancia sin escalones: sigue al valor pedido muestra a muestra (constante de 3 ms). A 0 dB
-/// estable no toca el audio (el resultado es idéntico bit a bit).
+/// Zipper-free gain: follows the requested value sample by sample (3 ms time constant). At a stable
+/// 0 dB it does not touch the audio (the result is bit-identical).
 void process_gain(Fx& f, float* io[2], int nc, int n) {
     const double target = 4.0 * f.p[0];
     if (f.gain < 0) f.gain = target;
@@ -91,8 +91,8 @@ void process_gain(Fx& f, float* io[2], int nc, int n) {
     }
 }
 
-/// Limitador del master con anticipación (1,5 ms): por debajo del umbral deja pasar el audio sin
-/// tocarlo (solo retrasado); por encima baja la ganancia antes de que llegue el pico.
+/// Master lookahead limiter (1.5 ms): below the threshold it lets the audio through
+/// untouched (only delayed); above it, it lowers the gain before the peak arrives.
 void process_limiter(Fx& f, float* io[2], int nc, int n) {
     const double thr = std::pow(10, lin(f.p[0], -12, 0) / 20);
     const double rel = 1 - std::exp(-1.0 / (expmap(f.p[1], 0.02, 0.5) * f.sr));
@@ -126,7 +126,7 @@ void process(Fx& f, float* l, float* r, int n) {
     const int nc = r ? 2 : 1;
     if (f.kind == MMN_FX_GAIN) { process_gain(f, io, nc, n); return; }
     if (f.kind == MMN_FX_LIMITER) { process_limiter(f, io, nc, n); return; }
-    // Suavizado de parámetros por bloque (evita chasquidos al automatizar).
+    // Per-block parameter smoothing (avoids clicks when automating).
     const double a = 1 - std::exp(-static_cast<double>(n) / (0.02 * f.sr));
     for (int i = 0; i < 8; ++i) f.s[i] += (f.p[i] - f.s[i]) * a;
     const auto& s = f.s;
@@ -158,7 +158,7 @@ void process(Fx& f, float* l, float* r, int n) {
     }
     case MMN_FX_PHASER: {
         const double rate = expmap(s[0], 0.03, 6.0), depth = s[1], feedback = lin(s[2], 0, 0.92), mix = s[4];
-        const int stages = 2 * (1 + std::clamp(static_cast<int>(s[3] * 6), 0, 5));   // 2..12 (6 pasos)
+        const int stages = 2 * (1 + std::clamp(static_cast<int>(s[3] * 6), 0, 5));   // 2..12 (6 steps)
         for (int i = 0; i < n; ++i) {
             f.phase += rate / f.sr;
             if (f.phase >= 1) f.phase -= 1;
@@ -196,7 +196,7 @@ void process(Fx& f, float* l, float* r, int n) {
                 const double fz = std::tanh(drive * x) / norm;
                 double lp, bp, hp;
                 f.svf[c].run(fz, g, k, lp, bp, hp);
-                const double y = bp * k * (1.0 + 0.25 * std::sqrt(q));   // banda normalizada (pico ≈ 1) con algo de realce
+                const double y = bp * k * (1.0 + 0.25 * std::sqrt(q));   // normalized band (peak ≈ 1) with a little boost
                 io[c][i] = static_cast<float>((1 - mix) * x + mix * y);
             }
         }

@@ -1,13 +1,13 @@
 import AppKit
 import AVFoundation
 
-/// Rejilla del Song Slicer (Beat Slicer del original), en segundos del audio de la pista.
+/// Song Slicer grid (the original Beat Slicer), in seconds of the track audio.
 ///
-/// Modelo (comprobado con Spinning310 en MixMeister 7.8): TKTH guarda la duración de un compás
-/// (BPM original = 240e6 / bar_us) y los marcadores de compás (TRKM 0x10000000) marcan dónde cae el
-/// tiempo 1. Entre dos marcadores seguidos caben round(distancia / compás) compases iguales; la
-/// rejilla va del primer marcador al último (con uno solo, sigue hasta el final con la duración del
-/// compás). La regla numera cada marcador con su compás contado desde el primero («7:0», «16:0»…).
+/// Model (checked with Spinning310 in MixMeister 7.8): TKTH stores the duration of one measure
+/// (original BPM = 240e6 / bar_us) and measure markers (TRKM 0x10000000) mark where beat 1
+/// falls. Between two consecutive markers there are round(distance / measure) equal measures; the
+/// grid runs from the first marker to the last (with only one, it continues to the end at the measure
+/// duration). The ruler numbers each marker with its measure counted from the first (“7:0”, “16:0”…).
 enum SlicerGrid {
     struct Grid {
         var measures: [(t: Double, n: Int)] = []
@@ -43,9 +43,9 @@ enum SlicerGrid {
         return g
     }
 
-    /// Al cambiar el BPM original, los marcadores siguen en su sitio y se quitan los que ya no caen
-    /// en un compás entero. Observado en el original: de 101,96 a 50 BPM (compás ×2) quedan los
-    /// marcadores de los compases pares (16→8, 20→10, 28→14, 50→25) y se quitan los impares.
+    /// When the original BPM changes, markers stay in place and those that no longer fall
+    /// on a whole measure are removed. Observed in the original: from 101.96 to 50 BPM (measure ×2) the
+    /// even-measure markers remain (16→8, 20→10, 28→14, 50→25) and the odd ones are removed.
     static func rescale(markers m: [Int64], oldBar: Double, newBar: Double) -> [Int64] {
         guard m.count > 1, oldBar > 0, newBar > 0 else { return m }
         let r = oldBar / newBar
@@ -61,8 +61,8 @@ enum SlicerGrid {
     }
 }
 
-/// Song Slicer: a la izquierda el BPM original (arrastrar para cambiarlo, doble clic para
-/// escribirlo), el nombre y los botones; a la derecha la pista entera con la rejilla.
+/// Song Slicer: on the left the original BPM (drag to change it, double-click to
+/// type it), the name and the buttons; on the right the whole track with the grid.
 final class SongSlicerView: NSView {
     let badge = BPMBadge()
     private let title = label("", size: 10.5, weight: .semibold)
@@ -137,7 +137,7 @@ final class SongSlicerView: NSView {
             title.stringValue = "\(i + 1) - \"\(lib.map { $0.title.isEmpty ? t.title : $0.title } ?? t.title)\""
             badge.value = t.bar_us > 0 ? 240e6 / Double(t.bar_us) : (t.original_bpm ?? t.bpm)
         } else {
-            title.stringValue = "Selecciona una pista"
+            title.stringValue = "Select a track"
             badge.value = 0
         }
         badge.isEnabled = i != nil
@@ -148,8 +148,8 @@ final class SongSlicerView: NSView {
     }
 }
 
-/// Insignia del BPM original: clic sostenido y arrastrar = subir o bajar el tempo; doble clic =
-/// escribirlo (como en el original).
+/// Original BPM badge: click-hold and drag = raise or lower the tempo; double-click =
+/// type it (as in the original).
 final class BPMBadge: NSView, NSTextFieldDelegate {
     var value: Double = 0 { didSet { needsDisplay = true } }
     var isEnabled = true { didSet { needsDisplay = true } }
@@ -223,14 +223,14 @@ final class BPMBadge: NSView, NSTextFieldDelegate {
     func controlTextDidEndEditing(_ obj: Notification) { if editor != nil { commit() } }
 }
 
-/// La pista entera en verde con la rejilla de tiempos, los marcadores de compás (naranja, con
-/// bandera), la regla «compás:tiempo» y las flechas blancas para mover la rejilla.
+/// The whole track in green with the beat grid, measure markers (orange, with
+/// a flag), the “measure:beat” ruler, and the white arrows to move the grid.
 final class SlicerCanvas: NSView {
     weak var slicer: SongSlicerView?
     var track: Int?
     var zoom: CGFloat = 1 { didSet { invalidateIntrinsicContentSize(); needsDisplay = true } }
     private var cursor: Double = 0
-    /// Cambios en curso (al arrastrar) antes de pasarlos a la lista.
+    /// In-progress changes (while dragging) before they are applied to the playlist.
     private var draft: (markers: [Int64], bar: Int64)?
     private enum Drag { case shift(start: Double, orig: [Int64]), stretchEnd(orig: [Int64], bar: Int64), stretchStart(orig: [Int64], bar: Int64), marker(Int, orig: [Int64]) }
     private var drag: Drag?
@@ -265,19 +265,19 @@ final class SlicerCanvas: NSView {
     override func draw(_ dirty: NSRect) {
         Theme.background.setFill(); dirty.fill()
         guard let tr = t, duration > 0 else {
-            ("Selecciona una pista en la línea de tiempo o en la lista." as NSString).draw(at: NSPoint(x: 12, y: 24),
+            ("Select a track on the timeline or in the playlist." as NSString).draw(at: NSPoint(x: 12, y: 24),
                 withAttributes: [.font: Theme.font(11), .foregroundColor: Theme.textDim])
             return
         }
         let m = markers.map { Double($0) * 1e-6 }
         let g = SlicerGrid.build(markers: m, bar: Double(bar) * 1e-6, end: duration)
         let body = NSRect(x: 0, y: Self.rulerHeight, width: bounds.width, height: bounds.height - Self.rulerHeight)
-        // Zona con rejilla, en verde claro (como el original)
+        // Grid area, in light green (as in the original)
         if let a = g.measures.first?.t, let b = g.measures.last?.t {
             let gx = NSRect(x: x(a), y: body.minY, width: max(1, x(m.count == 1 ? duration : b) - x(a)), height: body.height)
             Theme.accent.withAlphaComponent(0.28).setFill(); gx.fill()
         }
-        // Forma de onda
+        // Waveform
         if let p = audioPath, let w = Waveforms.shared.get(p) {
             let path = NSBezierPath()
             let base = body.maxY - 2, amp = body.height - 6
@@ -291,7 +291,7 @@ final class SlicerCanvas: NSView {
             }
             Theme.accent.withAlphaComponent(0.9).setStroke(); path.lineWidth = 1; path.stroke()
         }
-        // Tiempos y compases
+        // Beats and measures
         for b in g.beats where x(b) >= dirty.minX - 2 && x(b) <= dirty.maxX + 2 {
             Theme.accentDeep.withAlphaComponent(0.55).setFill()
             NSRect(x: x(b), y: body.minY, width: 1, height: body.height).fill()
@@ -300,7 +300,7 @@ final class SlicerCanvas: NSView {
             Theme.background.withAlphaComponent(0.55).setFill()
             NSRect(x: x(mm.t), y: body.minY, width: 1, height: body.height).fill()
         }
-        // Regla y marcadores de compás
+        // Ruler and measure markers
         Theme.header.setFill(); NSRect(x: dirty.minX, y: 0, width: dirty.width, height: Self.rulerHeight).fill()
         if let a = g.measures.first?.t {
             let b = m.count == 1 ? duration : (g.measures.last?.t ?? a)
@@ -316,20 +316,20 @@ final class SlicerCanvas: NSView {
             flag.close(); flag.fill()
             ("\(l.n):0" as NSString).draw(at: NSPoint(x: px + 3, y: 1), withAttributes: la)
         }
-        // Flechas para mover la rejilla (primer y último marcador)
+        // Arrows to move the grid (first and last marker)
         for px in [m.first, m.count > 1 ? m.last : nil].compactMap({ $0 }).map(x) {
             let h = NSBezierPath()
             h.move(to: NSPoint(x: px - 7, y: 8)); h.line(to: NSPoint(x: px - 2, y: 4)); h.line(to: NSPoint(x: px - 2, y: 12)); h.close()
             h.move(to: NSPoint(x: px + 7, y: 8)); h.line(to: NSPoint(x: px + 2, y: 4)); h.line(to: NSPoint(x: px + 2, y: 12)); h.close()
             NSColor.white.setFill(); h.fill()
         }
-        // Cursor y preescucha
+        // Cursor and preview
         Theme.playhead.setFill()
         NSRect(x: x(preview.isPlaying ? preview.position : cursor) - 0.5, y: 0, width: 1.5, height: bounds.height).fill()
         _ = tr
     }
 
-    // MARK: Ratón
+    // MARK: Mouse
 
     private func hit(_ p: NSPoint) -> Drag? {
         let m = markers
@@ -408,10 +408,10 @@ final class SlicerCanvas: NSView {
         super.keyDown(with: e)
     }
 
-    // MARK: Cambios en la lista
+    // MARK: Playlist changes
 
-    /// Pasa a la lista la rejilla. Si cambió el compás, cambia también el BPM original de la pista
-    /// (TRKH, y el valor de sus marcadores de tempo original), como el original.
+    /// Applies the grid to the playlist. If the measure changed, the track’s original BPM also
+    /// changes (TRKH, and the value of its original-tempo markers), as in the original.
     private func commit(_ i: Int, markers m: [Int64], bar b: Int64, name: String) {
         let s = Session.shared
         guard i < s.doc.tracks.count else { return }
@@ -452,7 +452,7 @@ final class SlicerCanvas: NSView {
         guard let i = track else { return }
         commit(i, markers: [], bar: bar, name: "Delete All Measure Markers")
     }
-    /// Restore default measure markers: la rejilla del análisis (tempo y primer compás).
+    /// Restore default measure markers: the analysis grid (tempo and first measure).
     @objc func restoreTemplate() {
         guard let i = track, let p = audioPath else { NSSound.beep(); return }
         DispatchQueue.global(qos: .userInitiated).async {
@@ -465,14 +465,14 @@ final class SlicerCanvas: NSView {
             }
         }
     }
-    /// Save measure markers as a Tweak: abre el diálogo Tweaks de la pista (el manual: «click Save
-    /// Measure Markers as Tweak, click Save As, type a name»). El Tweak lleva la rejilla (TKTM).
+    /// Save measure markers as a Tweak: opens the track Tweaks dialog (the manual: “click Save
+    /// Measure Markers as Tweak, click Save As, type a name”). The Tweak carries the grid (TKTM).
     @objc func saveTemplate() {
         guard let i = Session.shared.selectedTrack, i < Session.shared.doc.tracks.count else { return }
         TweaksDialog(track: i, item: nil).run()
     }
 
-    // MARK: Preescucha con metrónomo
+    // MARK: Preview with metronome
 
     @objc func previewPlay() {
         guard let tr = t, let path = audioPath else { NSSound.beep(); return }
@@ -487,8 +487,8 @@ final class SlicerCanvas: NSView {
     }
 }
 
-/// Preescucha del Song Slicer: la pista a su tempo con un metrónomo en cada tiempo de la rejilla
-/// (agudo en el tiempo 1). Clics generados aquí, no los del original.
+/// Song Slicer preview: the track at its tempo with a metronome on each grid beat
+/// (higher on beat 1). Clicks generated here, not the original ones.
 final class SlicerPreview {
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
@@ -534,7 +534,7 @@ final class SlicerPreview {
             var id = dev.id
             AudioUnitSetProperty(au, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &id, UInt32(MemoryLayout<AudioDeviceID>.size))
         }
-        // Las marcas están en la línea de tiempo de MixMeister; el fichero, en la de AVAudioFile.
+        // Markers are on the MixMeister timeline; the file is on AVAudioFile’s.
         let lead = Engine.mmOffset(path, rate: sr)
         var a = AVAudioFramePosition(max(0, start) * sr) - lead
         var wait: AVAudioFramePosition = 0
@@ -550,7 +550,7 @@ final class SlicerPreview {
             }
         }
         engine.prepare()
-        do { try engine.start() } catch { Log.write("Song Slicer: no arranca el audio: \(error)"); return }
+        do { try engine.start() } catch { Log.write("Song Slicer: audio failed to start: \(error)"); return }
         var tb = mach_timebase_info_data_t(); mach_timebase_info(&tb)
         let host = mach_absolute_time() + UInt64(0.08 * 1e9 * Double(tb.denom) / Double(tb.numer))
         let when = AVAudioTime(hostTime: host)

@@ -1,6 +1,6 @@
-// Sonoridad (ITU-R BS.1770-4 / EBU R128): ponderación K, bloques de 400 ms con paso de 100 ms,
-// puertas absoluta (−70 LUFS) y relativa (−10 LU), sonoridad momentánea (400 ms) y a corto plazo
-// (3 s), y pico real (true peak) con sobremuestreo ×4.
+// Loudness (ITU-R BS.1770-4 / EBU R128): K-weighting, 400 ms blocks with a 100 ms hop,
+// absolute (−70 LUFS) and relative (−10 LU) gates, momentary (400 ms) and short-term
+// (3 s) loudness, and true peak with ×4 oversampling.
 #include "mmn_c.h"
 
 #include <algorithm>
@@ -22,7 +22,7 @@ struct Biquad {
     }
 };
 
-/// Ponderación K para cualquier frecuencia de muestreo (prototipos analógicos de la norma).
+/// K-weighting for any sample rate (analog prototypes from the standard).
 void kweight(double fs, Biquad& shelf, Biquad& hp) {
     {
         const double f0 = 1681.974450955533, G = 3.999843853973347, Q = 0.7071752369554196;
@@ -43,7 +43,7 @@ void kweight(double fs, Biquad& shelf, Biquad& hp) {
     }
 }
 
-/// Sobremuestreo ×4 para el pico real: FIR polifásico (sinc con ventana de Kaiser, 32 tomas por fase).
+/// ×4 oversampling for true peak: polyphase FIR (Kaiser-windowed sinc, 32 taps per phase).
 struct TruePeak {
     static constexpr int kTaps = 32, kPhases = 4;
     double h[kPhases][kTaps];
@@ -85,8 +85,8 @@ struct mmn_loud {
     TruePeak tp[2];
     std::size_t sub_len, sub_n = 0;
     double sub_acc = 0;
-    std::deque<double> recent;       // energías de los últimos 30 subbloques de 100 ms
-    std::vector<double> blocks;      // energía media de cada bloque de 400 ms (para la integrada)
+    std::deque<double> recent;       // energies of the last 30 100 ms sub-blocks
+    std::vector<double> blocks;      // mean energy of each 400 ms block (for integrated)
 };
 
 extern "C" {
@@ -112,7 +112,7 @@ void mmn_loud_add(mmn_loud* m, const float* left, const float* right, int frames
             const double x = in[c][i];
             m->tp[c].run(x);
             const double y = m->hp[c].run(m->shelf[c].run(x));
-            e += y * y;                                  // G = 1 para L y R
+            e += y * y;                                  // G = 1 for L and R
         }
         m->sub_acc += e;
         if (++m->sub_n == m->sub_len) {

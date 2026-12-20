@@ -1,6 +1,6 @@
 #!/bin/sh
-# Monta "MixMeister 8.app" a partir de lo compilado con `swift build -c release`.
-# Uso (en el Mac, desde la carpeta del repositorio): app/bundle.sh
+# Builds "MixMeister 8.app" from what `swift build -c release` produced.
+# Usage (on the Mac, from the repository folder): app/bundle.sh
 set -e
 cd "$(dirname "$0")/.."
 BIN=".build/release/MixMeister8"
