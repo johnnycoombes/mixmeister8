@@ -206,6 +206,7 @@ Playlist playlist_from(const J::Value& v, const Playlist& old) {
 extern "C" {
 
 void mmn_free_string(char* s) { std::free(s); }
+void mmn_free_audio(float* p) { std::free(p); }
 const char* mmn_version(void) { return "8.0.0"; }
 
 mmn_playlist* mmn_playlist_new(void) { return new mmn_playlist(); }
@@ -325,6 +326,36 @@ double mmn_audio_peaks3(const char* path, float* out, size_t bins, char** err) {
 
 long mmn_audio_mm_offset(const char* path) {
     try { return mixmeister_offset_frames(path, true); } catch (...) { return 0; }
+}
+
+int mmn_audio_decode_stereo(const char* path, int target_sr,
+                            float** out_interleaved, size_t* out_frames,
+                            int* out_sr, char** err) {
+    try {
+        if (!path || !out_interleaved || !out_frames || !out_sr) throw std::invalid_argument("null argument");
+        Buffer b = read_audio(path);
+        const int sr = target_sr > 0 ? target_sr : b.sample_rate;
+        std::vector<float> left = b.ch.empty() ? std::vector<float>{} : b.ch[0];
+        std::vector<float> right = b.ch.size() > 1 ? b.ch[1] : left;
+        if (target_sr > 0 && b.sample_rate != target_sr && !left.empty()) {
+            left = resample(left, b.sample_rate, target_sr);
+            right = (b.ch.size() > 1) ? resample(right, b.sample_rate, target_sr) : left;
+        }
+        const std::size_t n = std::min(left.size(), right.size());
+        auto* buf = static_cast<float*>(std::malloc(std::max<std::size_t>(1, n * 2) * sizeof(float)));
+        if (!buf) throw std::bad_alloc();
+        for (std::size_t i = 0; i < n; ++i) {
+            buf[2 * i] = left[i];
+            buf[2 * i + 1] = right[i];
+        }
+        *out_interleaved = buf;
+        *out_frames = n;
+        *out_sr = sr;
+        return 0;
+    } catch (const std::exception& e) {
+        set_err(err, e.what());
+        return -1;
+    }
 }
 
 char* mmn_analyze_json(const char* path, char** err) {

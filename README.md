@@ -1,61 +1,57 @@
-# MixMeister 8
+# MixMeister 8 (Windows x64)
 
-Continuation of **MixMeister Fusion 7.8** with the same workflow and the same files, a refreshed look, and version 8 (plan and status: `docs/03-MIXMEISTER8.md`). Native rebuild on macOS (Intel and Apple
-Silicon), with an analysis and mixing engine written from scratch and validated against what
-MixMeister itself left in your library.
+Continuation of **MixMeister Fusion 7.8** for **Windows x64**, with the same workflow and files (`.mmp` playlists, `.mxm` analyses, `catalog.mdb` library, and RIFF `MMDM` Tweaks), a refreshed multi-skin dark/light interface, and a native C++20 DSP & analysis engine.
 
-Repository: https://github.com/osalgado50/mixmeister8 (formerly `mmstudio-next`; on the Mac the
-working folder is still `~/dev/mm8/mmstudio-next`).
+## Architecture
 
-MixMeister is *end-of-life*: the binary is Intel-only and **macOS 27 is the last version
-with Rosetta 2 for Intel apps**.
+- **`engine/`** — Native C++20 analysis, mixing, and DSP engine compiled to **`mmn_c.dll`** (Windows x64) and **`mmn.exe`** CLI:
+  - Audio decoding: MP3 (`minimp3` with exact MixMeister 7.8 LAME Info/Xing alignment), WAV (16/24/32 PCM & float32), and M4A/AAC/ALAC/FLAC/WMA/AIFF via **Windows Media Foundation**.
+  - Audio output: Low-latency shared-mode event-driven **WASAPI** (`mmn_wasapi_*`) with MMCSS `"Pro Audio"` priority, selectable Main (speakers) and Preview (headphones) endpoints.
+  - Real-time & offline **WSOLA** pitch-preserving time stretcher (`mmn_stretcher_*`), with bit-identical passthrough at 1.0x speed and reversed segment playback.
+  - **18 native C++20 DSP effects** (zero heap allocation while processing): Distortion, Non-Lin Reverb, Delay, Fuzz-Wah, Flanger, Filter Gate, Phaser, Reverb, Parametric EQ, Stereoizer, MultiLimit, Limiter, Compressor, Low-Pass, High-Pass, 3-Band DJ EQ, zipper-free Gain, and 1.5 ms lookahead Master Limiter.
+  - ITU-R BS.1770-4 / **EBU R128** loudness & ×4 oversampled true-peak metering (`mmn_loud_*`).
+  - Lossless byte-identical `.mmp` playlist read/write and RIFF `MMDM` Tweak serialization.
+  - Native Windows Media Foundation **AAC/M4A** encoding.
+- **`src/MixMeister8.Core/`** — `.NET 8` core library (zero external NuGet dependencies):
+  - P/Invoke bindings to `mmn_c.dll` and built-in Windows `winsqlite3.dll`.
+  - MixMeister 3-pass iterative `MixLayout` tempo solver, `DefaultMix`, 13 transitions, `SlicerGrid`, harmonic `Similarity` & flow ordering, `MixRenderer`, `Exporter` (WAV 16/24 with TPDF dither, AIFF 16/24, native lossless 24-bit FLAC, AAC/M4A, gapless Audio CD CUE/BIN, EBU R128 loudness normalization), `Catalog`, `Library8` (parallel background analysis + `FileSystemWatcher` monitored folders), `TweakStore`, and `MixSession` (Undo/Redo + crash recovery).
+- **`src/MixMeister8/`** — `.NET 8` **WPF** Windows x64 desktop application (`MixMeister8.exe`):
+  - Exact MixMeister 3-pane layout (Library/Effects | Playlist, Timeline with 2/4/6/8 strips + tempo lane + L/R & LUFS meters, Song Slicer / Effects Rack).
+  - 6 live-switchable skins (Graphite, Classic, Midnight, Amber, Neon, Light Studio) and frequency-colored waveforms.
+  - Full Windows keyboard shortcuts, Explorer drag-and-drop, and CLI automation modes (`--fxtest`, `--roundtrip`, `--dumpbpm`, `--exporttest`, `--lufs`, `--mmoffset`, `--skin N`).
+- **`tests/MixMeister8.Tests/`** — `.NET 8` end-to-end integration test suite.
+- **`docs/`** — Original specification, parity map (`docs/01-FUNCTIONAL-MAP.md`), architecture (`docs/02-ARCHITECTURE.md`), status (`docs/03-MIXMEISTER8.md`), and improvements (`docs/04-IMPROVEMENTS.md`).
 
-## Status
+## Requirements (Windows x64)
 
-| Piece | Status | Measured against |
-|---|---|---|
-| Audio reading | MP3, WAV; on macOS also M4A/AAC/ALAC/AIFF/FLAC | — |
-| Tempo | **98.6%** at the same metric level, median **0.005 BPM** | 212 tracks with their `.mxm` |
-| Phase (where the beat falls) | **86%** | same |
-| Bar | **79%** | same |
-| Key + Camelot | MIREX **0.652** | 604 tracks from GiantSteps Key |
-| Mix windows (8 bars) | in 60% exact / 88% ±1 bar; out 77% | 195 tracks with their `.mxm` |
-| Tempo change without changing pitch | WSOLA; pitch < 1 Hz error at ±12% | synthetic tests |
-| Transition between two tracks | tempo ramp, square hits, no clipping | tests + listening |
-| MixMeister `.mmp` sessions | read, audio is found, rendered with `.cue` | sample playlist from the installer |
-| `.mmp` playlists: lossless **read and write** | 652/652 byte-identical | 627 real playlists 2008-2026 + experiments in MixMeister 7.8 |
-| MixMeister 8 app (phase 1) | exact menus, library, playlist, timeline | Spinning310 vs MixMeister 7.8 |
-| Live playback | phase 2 | — |
+- Windows 10 (1803+) or Windows 11 (x64)
+- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+- [CMake 3.20+](https://cmake.org/) and Visual Studio 2022 (Desktop development with C++)
 
-Full figures and method: `engine/docs/VALIDATION.md`.
+## Build and run (Windows x64, PowerShell)
 
-## Structure
+```powershell
+# Build C++20 engine (mmn_c.dll), run C++ and .NET tests, and publish MixMeister8.exe:
+.\build-win64.ps1
 
-- `engine/` — the engine (C++20, no dependencies except two headers: minimp3 and doctest).
-- `docs/00-INSTALLER.md` — what is inside the MixMeister `.pkg` and why it has no future as-is.
-- `docs/01-FUNCTIONAL-MAP.md` — the 56 functions of the original and their status: the parity list.
-- `docs/02-ARCHITECTURE.md` — new layers vs the original ones.
-- `docs/03-MIXMEISTER8.md` — phased parity plan and app status.
-- `app/` and `Package.swift` — the macOS app (Swift/AppKit on the engine).
-- `docs/spec/` — interface (29 nibs), complete Fusion menus, `.mmp` format, catalog, data model and strings, decoded.
-- `tools/` — installer extraction (`extraer.sh` and helpers).
+# Or build a standalone self-contained Windows x64 bundle (no .NET runtime required on target PC):
+.\build-win64.ps1 -SelfContained
 
-## Build and test (on the Mac, Terminal)
-
-```bash
-cd engine
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j
-./build/mmn_tests
+# Launch the app:
+.\dist\MixMeister8-win-x64\MixMeister8.exe
 ```
 
-## Use
+## CLI & Engine Tools
 
-```bash
-./build/mmn analyze track.mp3                  # tempo, phase, bar
-./build/mmn key track.mp3                      # key and Camelot
-./build/mmn transicion a.mp3 b.mp3 mix.wav     # A → B beat-aligned
-./build/mmn sesion playlist.mmp mix.wav ~/Music   # a whole MixMeister session (+ .cue)
+```powershell
+# Engine CLI
+.\dist\MixMeister8-win-x64\mmn.exe analyze track.mp3
+.\dist\MixMeister8-win-x64\mmn.exe key track.mp3
+.\dist\MixMeister8-win-x64\mmn.exe transicion a.mp3 b.mp3 mix.wav
+.\dist\MixMeister8-win-x64\mmn.exe sesion playlist.mmp mix.wav C:\Users\You\Music
+
+# Regression suite
+.\tests\regression.ps1
 ```
 
 ## Legal boundary
@@ -65,6 +61,3 @@ Metadata, resources, and data files of the original are read and its behavior is
 Code is not decompiled to copy it, PACE Eden is not touched, and the original's brand, skins,
 icons, effects, or texts are not reused. The engine contains no MixMeister, mm2027,
 or GPL project code.
-
-- [docs/04-IMPROVEMENTS.md](docs/04-IMPROVEMENTS.md): improvements over the original (audio quality, sync, speed, stability, LUFS, recording, FLAC/48 kHz, suggestions) with their measurements.
-- [tests/regresion.sh](tests/regresion.sh): end-to-end regression tests on the Mac (`sh tests/regresion.sh` from the repository folder, with the app built in `build/`).

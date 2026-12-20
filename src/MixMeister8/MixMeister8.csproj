@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <LangVersion>12.0</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>MixMeister8</AssemblyName>
+    <RootNamespace>MixMeister8</RootNamespace>
+    <Version>8.0.0</Version>
+    <Product>MixMeister 8</Product>
+    <Description>MixMeister 8 for Windows x64</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MixMeister8.Core\MixMeister8.Core.csproj" />
+  </ItemGroup>
+
+  <!-- Automatically bundle mmn_c.dll from the CMake build output if present -->
+  <ItemGroup>
+    <Content Include="..\..\engine\build\Release\mmn_c.dll" Condition="Exists('..\..\engine\build\Release\mmn_c.dll')">
+      <Link>mmn_c.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\engine\build\mmn_c.dll" Condition="!Exists('..\..\engine\build\Release\mmn_c.dll') And Exists('..\..\engine\build\mmn_c.dll')">
+      <Link>mmn_c.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\engine\build-win64\Release\mmn_c.dll" Condition="Exists('..\..\engine\build-win64\Release\mmn_c.dll')">
+      <Link>mmn_c.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\engine\build-win64\mmn_c.dll" Condition="!Exists('..\..\engine\build-win64\Release\mmn_c.dll') And Exists('..\..\engine\build-win64\mmn_c.dll')">
+      <Link>mmn_c.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+</Project>

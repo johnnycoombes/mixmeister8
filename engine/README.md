@@ -2,15 +2,16 @@
 
 Audio, analysis, and mixing engine written from scratch in C++20. It contains no
 MixMeister, mm2027, or GPL project code. Third-party code is only two headers: **minimp3**
-(CC0) to decode MP3 and **doctest** (MIT) for the tests. On macOS it also uses
-AudioToolbox (from the system) for M4A/AAC/ALAC/AIFF/FLAC.
+(CC0) to decode MP3 and **doctest** (MIT) for the tests. On Windows x64 it uses
+Windows Media Foundation for M4A/AAC/ALAC/FLAC/WMA/AIFF decoding & AAC encoding,
+and WASAPI for low-latency audio output, compiling to `mmn_c.dll` and `mmn.exe`.
 
-## Build and test
+## Build and test (Windows x64)
 
-```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j
-./build/mmn_tests          # 19 cases, 74 checks
+```powershell
+cmake -S . -B build-win64 -A x64 -DCMAKE_BUILD_TYPE=Release
+cmake --build build-win64 --config Release --parallel
+.\build-win64\Release\mmn_tests.exe
 ```
 
 ## Use

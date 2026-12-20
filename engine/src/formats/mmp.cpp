@@ -1,4 +1,5 @@
 #include "mmn/mmp.hpp"
+#include "../util/fs_path.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -106,7 +107,7 @@ Bytes serialize_riff(const RiffChunk& root) {
 }
 
 Bytes read_file(const std::string& path) {
-    std::ifstream f(path, std::ios::binary);
+    std::ifstream f(fs_path(path), std::ios::binary);
     if (!f) throw std::runtime_error("cannot open: " + path);
     return Bytes{std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
 }
@@ -114,13 +115,20 @@ Bytes read_file(const std::string& path) {
 void write_file(const std::string& path, const Bytes& bytes) {
     // Write to a temp file and rename: a crash mid-write does not leave a damaged playlist.
     const std::string tmp = path + ".mm8tmp";
+    const auto ptmp = fs_path(tmp);
+    const auto pdst = fs_path(path);
     {
-        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
+        std::ofstream f(ptmp, std::ios::binary | std::ios::trunc);
         if (!f) throw std::runtime_error("cannot write: " + path);
         f.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
         if (!f) throw std::runtime_error("write error: " + path);
     }
-    std::filesystem::rename(tmp, path);
+    std::error_code ec;
+    std::filesystem::rename(ptmp, pdst, ec);
+    if (ec) {
+        std::filesystem::remove(pdst, ec);
+        std::filesystem::rename(ptmp, pdst);
+    }
 }
 
 std::string from_utf16(const Bytes& d, std::size_t p, std::size_t len) {

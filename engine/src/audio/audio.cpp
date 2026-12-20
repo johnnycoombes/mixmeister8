@@ -1,10 +1,11 @@
 // Audio read and write. MP3 via minimp3 (CC0); WAV with our own reader;
-// on macOS, AAC/M4A/ALAC/AIFF/FLAC via AudioToolbox (the system decoder).
+// on Windows, M4A/AAC/ALAC/FLAC/WMA/AIFF via Windows Media Foundation.
 #define MINIMP3_IMPLEMENTATION
 #define MINIMP3_FLOAT_OUTPUT
 #include "minimp3_ex.h"
 
 #include "mmn/audio.hpp"
+#include "../util/fs_path.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -14,15 +15,19 @@
 #include <numbers>
 #include <stdexcept>
 
-#if defined(__APPLE__)
-#include <AudioToolbox/AudioToolbox.h>
+#if defined(_WIN32)
+#include <mfapi.h>
+#include <mfidl.h>
+#include <mfreadwrite.h>
+#include <mferror.h>
+#include <objbase.h>
 #endif
 
 namespace mmn {
 namespace {
 
 std::vector<std::uint8_t> slurp(const std::string& path) {
-    std::ifstream f(path, std::ios::binary);
+    std::ifstream f(fs_path(path), std::ios::binary);
     if (!f) throw std::runtime_error("cannot open: " + path);
     return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
 }
@@ -155,55 +160,82 @@ double bessel_i0(double x) {
 }
 
 
-#if defined(__APPLE__)
-/// Any format Core Audio understands, converted to interleaved float32.
-Buffer decode_core_audio(const std::string& path) {
-    CFURLRef url = CFURLCreateFromFileSystemRepresentation(
-        nullptr, reinterpret_cast<const UInt8*>(path.c_str()), static_cast<CFIndex>(path.size()), false);
-    if (!url) throw std::runtime_error("invalid path: " + path);
-    ExtAudioFileRef f = nullptr;
-    const OSStatus st = ExtAudioFileOpenURL(url, &f);
-    CFRelease(url);
-    if (st != noErr || !f) throw std::runtime_error("Core Audio cannot open: " + path);
-    struct Closer { ExtAudioFileRef f; ~Closer() { ExtAudioFileDispose(f); } } closer{f};
+#if defined(_WIN32)
+/// Decodes any format Windows Media Foundation understands (M4A/AAC/ALAC, FLAC, WMA, AIFF, etc.)
+/// to planar float32 PCM.
+Buffer decode_media_foundation(const std::string& path) {
+    struct ComMfGuard {
+        bool com = false, mf = false;
+        ComMfGuard() {
+            const HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+            com = SUCCEEDED(hr);
+            mf = SUCCEEDED(MFStartup(MF_VERSION, MFSTARTUP_LITE));
+        }
+        ~ComMfGuard() {
+            if (mf) MFShutdown();
+            if (com) CoUninitialize();
+        }
+    } guard;
+    if (!guard.mf) throw std::runtime_error("Media Foundation failed to initialize");
 
-    AudioStreamBasicDescription in{};
-    UInt32 sz = sizeof in;
-    if (ExtAudioFileGetProperty(f, kExtAudioFileProperty_FileDataFormat, &sz, &in) != noErr || in.mChannelsPerFrame == 0)
-        throw std::runtime_error("unknown format: " + path);
-    const UInt32 ch = in.mChannelsPerFrame;
-    AudioStreamBasicDescription out{};
-    out.mSampleRate = in.mSampleRate;
-    out.mFormatID = kAudioFormatLinearPCM;
-    out.mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked;
-    out.mChannelsPerFrame = ch;
-    out.mBitsPerChannel = 32;
-    out.mBytesPerFrame = 4 * ch;
-    out.mFramesPerPacket = 1;
-    out.mBytesPerPacket = out.mBytesPerFrame;
-    if (ExtAudioFileSetProperty(f, kExtAudioFileProperty_ClientDataFormat, sizeof out, &out) != noErr)
-        throw std::runtime_error("cannot convert to PCM: " + path);
+    const std::wstring wpath = to_wstring(path);
+    IMFSourceReader* reader = nullptr;
+    if (FAILED(MFCreateSourceReaderFromURL(wpath.c_str(), nullptr, &reader)) || !reader)
+        throw std::runtime_error("Media Foundation cannot open: " + path);
+    struct ReaderGuard { IMFSourceReader* r; ~ReaderGuard() { if (r) r->Release(); } } rg{reader};
+
+    reader->SetStreamSelection(static_cast<DWORD>(MF_SOURCE_READER_ALL_STREAMS), FALSE);
+    reader->SetStreamSelection(static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM), TRUE);
+
+    IMFMediaType* partial = nullptr;
+    if (FAILED(MFCreateMediaType(&partial))) throw std::runtime_error("MFCreateMediaType failed");
+    partial->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio);
+    partial->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_Float);
+    const HRESULT hrSet = reader->SetCurrentMediaType(static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM), nullptr, partial);
+    partial->Release();
+    if (FAILED(hrSet)) throw std::runtime_error("Media Foundation cannot decode to float PCM: " + path);
+
+    IMFMediaType* actual = nullptr;
+    if (FAILED(reader->GetCurrentMediaType(static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM), &actual)) || !actual)
+        throw std::runtime_error("Media Foundation cannot query audio format: " + path);
+    UINT32 ch = 0, sr = 0;
+    actual->GetUINT32(MF_MT_AUDIO_NUM_CHANNELS, &ch);
+    actual->GetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, &sr);
+    actual->Release();
+    if (ch == 0 || sr == 0) throw std::runtime_error("unknown audio format: " + path);
 
     Buffer b;
-    b.sample_rate = static_cast<int>(std::lround(in.mSampleRate));
+    b.sample_rate = static_cast<int>(sr);
     b.ch.assign(ch, {});
-    constexpr UInt32 kChunk = 32768;
-    std::vector<float> tmp(static_cast<std::size_t>(kChunk) * ch);
+
     for (;;) {
-        AudioBufferList abl{};
-        abl.mNumberBuffers = 1;
-        abl.mBuffers[0].mNumberChannels = ch;
-        abl.mBuffers[0].mDataByteSize = static_cast<UInt32>(tmp.size() * sizeof(float));
-        abl.mBuffers[0].mData = tmp.data();
-        UInt32 frames = kChunk;
-        if (ExtAudioFileRead(f, &frames, &abl) != noErr) throw std::runtime_error("decode error: " + path);
-        if (frames == 0) break;
-        for (UInt32 c = 0; c < ch; ++c) {
-            auto& dst = b.ch[c];
-            const std::size_t base = dst.size();
-            dst.resize(base + frames);
-            for (UInt32 i = 0; i < frames; ++i) dst[base + i] = tmp[static_cast<std::size_t>(i) * ch + c];
+        DWORD flags = 0;
+        IMFSample* sample = nullptr;
+        const HRESULT hr = reader->ReadSample(static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM), 0, nullptr, &flags, nullptr, &sample);
+        if (FAILED(hr)) throw std::runtime_error("Media Foundation decode error: " + path);
+        if (flags & MF_SOURCE_READERF_ENDOFSTREAM) {
+            if (sample) sample->Release();
+            break;
         }
+        if (!sample) continue;
+        IMFMediaBuffer* buf = nullptr;
+        if (SUCCEEDED(sample->ConvertToContiguousBuffer(&buf)) && buf) {
+            BYTE* ptr = nullptr;
+            DWORD len = 0;
+            if (SUCCEEDED(buf->Lock(&ptr, nullptr, &len)) && ptr && len > 0) {
+                const auto* flt = reinterpret_cast<const float*>(ptr);
+                const std::size_t frames = len / (sizeof(float) * ch);
+                for (UINT32 c = 0; c < ch; ++c) {
+                    auto& dst = b.ch[c];
+                    const std::size_t base = dst.size();
+                    dst.resize(base + frames);
+                    for (std::size_t i = 0; i < frames; ++i) dst[base + i] = flt[i * ch + c];
+                }
+                buf->Unlock();
+            }
+            buf->Release();
+        }
+        sample->Release();
     }
     if (b.frames() == 0) throw std::runtime_error("no audio: " + path);
     return b;
@@ -216,18 +248,19 @@ Buffer read_audio(const std::string& path) {
     auto d = slurp(path);
     if (d.size() >= 12 && !std::memcmp(d.data(), "RIFF", 4) && !std::memcmp(d.data() + 8, "WAVE", 4))
         return decode_wav(d, path);
-#if defined(__APPLE__)
-    // MP4 container (m4a/aac/alac): 'ftyp' at byte 4. AIFF: 'FORM'. FLAC: 'fLaC'.
+#if defined(_WIN32)
+    // MP4 container (m4a/aac/alac): 'ftyp' at byte 4. AIFF: 'FORM'. FLAC: 'fLaC'. WMA/ASF: 30 26 B2 75.
     const bool mp4 = d.size() >= 8 && !std::memcmp(d.data() + 4, "ftyp", 4);
-    const bool other = d.size() >= 4 && (!std::memcmp(d.data(), "FORM", 4) || !std::memcmp(d.data(), "fLaC", 4));
-    if (mp4) { auto b = decode_core_audio(path); shift_start(b, -kMixMeisterMp4Advance); return b; }
-    if (other) return decode_core_audio(path);
+    const bool asf = d.size() >= 4 && d[0] == 0x30 && d[1] == 0x26 && d[2] == 0xB2 && d[3] == 0x75;
+    const bool other = d.size() >= 4 && (!std::memcmp(d.data(), "FORM", 4) || !std::memcmp(d.data(), "fLaC", 4) || asf);
+    if (mp4) { auto b = decode_media_foundation(path); shift_start(b, -kMixMeisterMp4Advance); return b; }
+    if (other) return decode_media_foundation(path);
 #endif
     return decode_mp3(d, path);
 }
 
 long mixmeister_offset_frames(const std::string& path, bool system_decoder) {
-    std::ifstream f(path, std::ios::binary);
+    std::ifstream f(fs_path(path), std::ios::binary);
     if (!f) return 0;
     std::vector<std::uint8_t> d(1 << 20);
     f.read(reinterpret_cast<char*>(d.data()), static_cast<std::streamsize>(d.size()));
@@ -237,15 +270,12 @@ long mixmeister_offset_frames(const std::string& path, bool system_decoder) {
     if (d.size() >= 8 && !std::memcmp(d.data() + 4, "ftyp", 4)) return -kMixMeisterMp4Advance;
     if (d.size() >= 4 && (!std::memcmp(d.data(), "FORM", 4) || !std::memcmp(d.data(), "fLaC", 4))) return 0;
     const Mp3Head h = mp3_head(d.data(), d.size());
-    // Core Audio (AVAudioFile) trims like minimp3 with Xing/Info and LAME, and with no tag it also
-    // subtracts the decoder's 529 samples (measured: same first beat in the first two
-    // cases, 12 ms earlier with no tag).
     const bool lame = (h.info || h.xing) && h.delay > 0;
     return lame ? mixmeister_lead(h) : (h.info ? h.frame_samples : 0) + 529 - kMixMeisterMp3Advance;
 }
 
 void write_wav16(const std::string& path, const Buffer& b) {
-    std::ofstream f(path, std::ios::binary);
+    std::ofstream f(fs_path(path), std::ios::binary);
     if (!f) throw std::runtime_error("cannot write: " + path);
     const std::uint32_t n = static_cast<std::uint32_t>(b.frames()), c = b.channels();
     const std::uint32_t data = n * c * 2, rate = b.sample_rate;

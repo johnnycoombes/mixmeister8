@@ -1,4 +1,5 @@
 #include "mmn/mxm.hpp"
+#include "../util/fs_path.hpp"
 
 #include <cstring>
 #include <fstream>
@@ -38,7 +39,7 @@ bool parse_arrays(const std::vector<std::uint8_t>& d, std::size_t p, int w, std:
 }  // namespace
 
 Mxm read_mxm(const std::string& path) {
-    std::ifstream f(path, std::ios::binary);
+    std::ifstream f(fs_path(path), std::ios::binary);
     if (!f) throw std::runtime_error("cannot open: " + path);
     const std::vector<std::uint8_t> d{std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
     if (d.size() < 12 || std::memcmp(d.data(), "RIFF", 4) || std::memcmp(d.data() + 8, "MXM6", 4))

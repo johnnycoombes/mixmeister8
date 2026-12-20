@@ -1,4 +1,10 @@
 build*/
+engine/build*/
+dist/
+bin/
+obj/
+.vs/
+*.user
 .DS_Store
 *.wav
 *.mp3

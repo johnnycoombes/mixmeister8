@@ -1,0 +1,35 @@
+name: Build Windows x64
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-win64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build native C++20 engine & run tests & publish WPF win-x64
+        shell: pwsh
+        run: .\build-win64.ps1 -Configuration Release -SelfContained
+
+      - name: Smoke test WPF executable CLI (--fxtest & --roundtrip)
+        shell: pwsh
+        run: |
+          .\dist\MixMeister8-win-x64\MixMeister8.exe --fxtest
+          .\dist\MixMeister8-win-x64\MixMeister8.exe --roundtrip engine\validacion\mmp-experimentos
+
+      - name: Upload Windows x64 release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MixMeister8-win-x64
+          path: dist/MixMeister8-win-x64

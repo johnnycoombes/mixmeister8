@@ -1,0 +1,45 @@
+<Application x:Class="MixMeister8.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             ShutdownMode="OnMainWindowClose">
+    <Application.Resources>
+        <SolidColorBrush x:Key="BgBrush" Color="#131416"/>
+        <SolidColorBrush x:Key="PanelBrush" Color="#1B1C1F"/>
+        <SolidColorBrush x:Key="PanelRaisedBrush" Color="#25262A"/>
+        <SolidColorBrush x:Key="HeaderBrush" Color="#202125"/>
+        <SolidColorBrush x:Key="GridBrush" Color="#10FFFFFF"/>
+        <SolidColorBrush x:Key="GridStrongBrush" Color="#22FFFFFF"/>
+        <SolidColorBrush x:Key="TextBrush" Color="#EBEBEB"/>
+        <SolidColorBrush x:Key="TextDimBrush" Color="#8F8F8F"/>
+        <SolidColorBrush x:Key="AccentBrush" Color="#9EDB3D"/>
+        <SolidColorBrush x:Key="AccentDeepBrush" Color="#598C1A"/>
+        <SolidColorBrush x:Key="OnAccentBrush" Color="#131416"/>
+        <SolidColorBrush x:Key="SelectionBrush" Color="#389EDB3D"/>
+
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource PanelRaisedBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GridStrongBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="6,2"/>
+        </Style>
+
+        <Style TargetType="ToggleButton">
+            <Setter Property="Background" Value="{DynamicResource PanelRaisedBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GridStrongBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="{DynamicResource BgBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GridStrongBrush}"/>
+        </Style>
+
+        <Style TargetType="GridSplitter">
+            <Setter Property="Background" Value="{DynamicResource GridStrongBrush}"/>
+        </Style>
+    </Application.Resources>
+</Application>

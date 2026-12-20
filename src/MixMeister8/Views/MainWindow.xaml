@@ -1,0 +1,48 @@
+<Window x:Class="MixMeister8.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="MixMeister 8"
+        Width="1500" Height="940" MinWidth="1000" MinHeight="640"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource BgBrush}"
+        Foreground="{DynamicResource TextBrush}">
+    <DockPanel>
+        <Menu x:Name="MainMenu" DockPanel.Dock="Top"
+              Background="{DynamicResource HeaderBrush}"
+              Foreground="{DynamicResource TextBrush}"
+              BorderBrush="{DynamicResource GridStrongBrush}"
+              BorderThickness="0,0,0,1"/>
+
+        <Grid x:Name="RootSplit">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="42*" MinHeight="160"/>
+                <RowDefinition Height="4"/>
+                <RowDefinition Height="42*" MinHeight="180"/>
+                <RowDefinition Height="4"/>
+                <RowDefinition Height="16*" MinHeight="120"/>
+            </Grid.RowDefinitions>
+
+            <!-- Top Row: Library | Playlist -->
+            <Grid x:Name="TopSplit" Grid.Row="0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="37*" MinWidth="240"/>
+                    <ColumnDefinition Width="4"/>
+                    <ColumnDefinition Width="63*" MinWidth="280"/>
+                </Grid.ColumnDefinitions>
+                <ContentControl x:Name="LibraryHost" Grid.Column="0"/>
+                <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+                <ContentControl x:Name="PlaylistHost" Grid.Column="2"/>
+            </Grid>
+
+            <GridSplitter Grid.Row="1" Height="4" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+
+            <!-- Middle Row: Timeline -->
+            <ContentControl x:Name="TimelineHost" Grid.Row="2"/>
+
+            <GridSplitter Grid.Row="3" Height="4" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+
+            <!-- Bottom Row: Song Slicer / Effects Rack -->
+            <ContentControl x:Name="BottomHost" Grid.Row="4"/>
+        </Grid>
+    </DockPanel>
+</Window>
