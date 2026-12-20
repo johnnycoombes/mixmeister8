@@ -2,7 +2,7 @@ name: Build Windows x64
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, windows-x64 ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -18,15 +18,17 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      - name: Build native C++20 engine & run tests & publish WPF win-x64
+      - name: Build native C++20 engine, run tests & publish WPF win-x64
         shell: pwsh
         run: .\build-win64.ps1 -Configuration Release -SelfContained
 
       - name: Smoke test WPF executable CLI (--fxtest & --roundtrip)
         shell: pwsh
         run: |
-          .\dist\MixMeister8-win-x64\MixMeister8.exe --fxtest
-          .\dist\MixMeister8-win-x64\MixMeister8.exe --roundtrip engine\validacion\mmp-experimentos
+          $p1 = Start-Process -FilePath .\dist\MixMeister8-win-x64\MixMeister8.exe -ArgumentList "--fxtest" -NoNewWindow -Wait -PassThru
+          if ($p1.ExitCode -ne 0) { throw "MixMeister8.exe --fxtest exited with $($p1.ExitCode)" }
+          $p2 = Start-Process -FilePath .\dist\MixMeister8-win-x64\MixMeister8.exe -ArgumentList "--roundtrip","engine\validacion\mmp-experimentos" -NoNewWindow -Wait -PassThru
+          if ($p2.ExitCode -ne 0) { throw "MixMeister8.exe --roundtrip exited with $($p2.ExitCode)" }
 
       - name: Upload Windows x64 release artifact
         uses: actions/upload-artifact@v4

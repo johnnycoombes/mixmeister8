@@ -46,6 +46,10 @@ public partial class App : Application
 
     private static bool RunCliMode(string[] args)
     {
+        bool isCli = args.Any(a => a is "--fxtest" or "--mmoffset" or "--lufs" or "--roundtrip" or "--dumpbpm" or "--exporttest");
+        if (!isCli) return false;
+        AttachParentConsole();
+
         if (args.Contains("--fxtest"))
         {
             Console.WriteLine($"FXTEST {FxCatalog.BuiltIn.Count} built-in native DSP effects");
