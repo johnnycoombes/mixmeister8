@@ -18,6 +18,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Using Include="System.IO" />
     <ProjectReference Include="..\MixMeister8.Core\MixMeister8.Core.csproj" />
   </ItemGroup>
 

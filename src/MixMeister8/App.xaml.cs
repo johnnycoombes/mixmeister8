@@ -166,4 +166,12 @@ public partial class App : Application
         }
         finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } }
     }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern bool AttachConsole(int dwProcessId);
+
+    private static void AttachParentConsole()
+    {
+        if (OperatingSystem.IsWindows()) AttachConsole(-1);
+    }
 }
