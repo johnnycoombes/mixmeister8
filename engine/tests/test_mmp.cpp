@@ -1,4 +1,4 @@
-// Lector de sesiones .mmp sobre un fichero construido aquí (sin ficheros de MixMeister).
+// .mmp session reader on a file built here (no MixMeister files).
 #include "doctest.h"
 #include "mmn/mmp.hpp"
 
@@ -29,7 +29,7 @@ std::string u16(const std::string& ascii) {
 
 }  // namespace
 
-TEST_CASE("Lee pistas, rutas y transiciones de una sesión .mmp") {
+TEST_CASE("Reads tracks, paths, and transitions from an .mmp session") {
     std::string trkh(56, '\0');
     for (int i = 0; i < 16; ++i) trkh[8 + i] = static_cast<char>(i + 1);
     std::string marks = chunk("TKTH", std::string(8, '\0'));
@@ -47,13 +47,13 @@ TEST_CASE("Lee pistas, rutas y transiciones de una sesión .mmp") {
     REQUIRE(tr.size() == 2);
     CHECK(tr[0].path == "C:\\Musica\\Uno.mp3");
     CHECK(tr[0].transition_out == "Beatmix Full");
-    CHECK(tr[0].tempo_markers == 3);  // el de TKLY (bucle) no cuenta
+    CHECK(tr[0].tempo_markers == 3);  // the TKLY one (loop) does not count
     CHECK(tr[0].hash[0] == 1);
     CHECK(tr[1].path == "D:\\Otra\\Dos.mp3");
     CHECK(tr[1].transition_in == "Beatmix Full");
 }
 
-TEST_CASE("Encuentra el audio por su nombre aunque la ruta de Windows ya no exista") {
+TEST_CASE("Finds the audio by name even if the Windows path no longer exists") {
     namespace fs = std::filesystem;
     const auto dir = fs::temp_directory_path() / "mmn_busca" / "sub";
     fs::create_directories(dir);
@@ -64,10 +64,10 @@ TEST_CASE("Encuentra el audio por su nombre aunque la ruta de Windows ya no exis
     fs::remove_all(fs::temp_directory_path() / "mmn_busca");
 }
 
-TEST_CASE("Una lista creada desde cero se escribe y se vuelve a leer igual") {
+TEST_CASE("A playlist created from scratch writes and reads back the same") {
     Playlist p;
     PlaylistTrack t;
-    t.path = "/Música/Señorita – ñandú 🎵.mp3";  // acentos, guion largo y un emoji (par sustituto)
+    t.path = "/Música/Señorita – ñandú 🎵.mp3";  // accents, em dash, and an emoji (surrogate pair)
     t.has_transition_out = true;
     t.transition_out = "Beatmix 8";
     t.bpm = 128.004;
@@ -109,10 +109,10 @@ TEST_CASE("Una lista creada desde cero se escribe y se vuelve a leer igual") {
     CHECK(q.tracks[1].overlay);
     CHECK(q.tracks[1].segments().at(0).overlay_measure == 116);
     CHECK(q.master_gain_db == -0.9f);
-    CHECK(serialize_playlist(q) == bytes);  // estable: escribir lo leído no cambia nada
+    CHECK(serialize_playlist(q) == bytes);  // stable: writing what was read changes nothing
 }
 
-TEST_CASE("Editar un campo solo cambia ese campo") {
+TEST_CASE("Editing one field changes only that field") {
     Playlist p;
     PlaylistTrack t;
     t.path = "a.mp3";

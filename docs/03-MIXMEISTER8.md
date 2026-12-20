@@ -1,126 +1,126 @@
-# MixMeister 8 — plan de paridad y estado
+# MixMeister 8 — parity plan and status
 
-Objetivo: continuar MixMeister. Misma operativa que **MixMeister Fusion 7.8**, todos sus menús y
-funciones, imagen renovada, versión 8, nativa en macOS actual (Intel y Apple Silicon), y que
-cualquier fichero de MixMeister (listas `.mmp`, análisis `.mxm`, la biblioteca) se abra y funcione
-igual. Uso propio: si algún día se distribuye, necesita otro nombre (la marca es de inMusic).
+Goal: continue MixMeister. Same workflow as **MixMeister Fusion 7.8**, all of its menus and
+functions, a refreshed look, version 8, native on current macOS (Intel and Apple Silicon), and that
+any MixMeister file (`.mmp` playlists, `.mxm` analyses, the library) opens and works
+the same. Personal use: if it is ever distributed, it needs another name (the trademark is inMusic’s).
 
-Cómo se hace: se copia la **operativa** (menús, diálogos, comportamiento observado, formatos), no
-el código. Fusion y Studio 7.8 son el mismo programa (mismos 29 nibs; Studio desactiva partes),
-así que la especificación sale de los nibs de Fusion (`spec/menus-fusion.md`, `spec/ui-nibs.md`),
-de su manual (120 págs.) y de experimentos en MixMeister Studio 7.8 instalado en el Mac Pro.
+How it is done: the **workflow** is copied (menus, dialogs, observed behavior, formats), not
+the code. Fusion and Studio 7.8 are the same program (the same 29 nibs; Studio disables parts),
+so the specification comes from the Fusion nibs (`spec/menus-fusion.md`, `spec/ui-nibs.md`),
+from its manual (120 pages), and from experiments in MixMeister Studio 7.8 installed on the Mac Pro.
 
-## Fases
+## Phases
 
-| Fase | Contenido | Estado |
+| Phase | Content | Status |
 |---|---|---|
-| **0. Formatos** | `.mmp` lectura/escritura sin pérdidas; catálogo; `.mxm`; preferencias | **hecho**: 652/652 listas idénticas al byte, también pasando por la API |
-| **1. Esqueleto** | menús exactos (generados del nib), ventana con biblioteca/lista/línea de tiempo/rack, biblioteca desde el catálogo de MixMeister, abrir/guardar/añadir listas, recientes, columnas y anchuras heredadas, carriles 2/4/6/8, zoom, regla, Snap To, transiciones por pista, deshacer | **hecho** (ver abajo) |
-| 2. Reproducción | Play/Pause, Stop, Jog, Previous/Next, Mix Now, preescucha, medidores, salida elegible (Audio Output Configuration), volumen/EQ/tono/tempo por marcadores, rampas de tempo dentro de cada pista, limitador del master | **hecho**, probado en el Mac Pro (7 pasos de transporte); pendiente: arrastre de tempo en transiciones beatmix, segmentos invertidos |
-| 3. Edición de la línea de tiempo | arrastrar pistas y anclas, marcadores de volumen/EQ/etiqueta/bucle/efecto (añadir, mover, editar, borrar), Split, Reverse, Solo, overlays, tempo markers en la regla, Snap | |
-| 4. Diálogos | Edit Tag (tap, ½×, 2×, tonalidad), Track Settings, Tweaks y Quick Save, Smart Playlist, Find Similar, categorías, Clean Up/Import/Export Library, Add Files (análisis con el motor), Preferences | |
-| 5. Song Slicer y efectos | Beat Slicer con metrónomo; Effects Rack con efectos propios equivalentes a los del original (los AIR/NewBlue no se pueden incluir); parámetros automatizados | **hecho** (ver abajo), incluidos efecto en parte de una pista, Tweaks y parámetros de los AIR |
-| 6. Directo y salida | salida doble (principal y preescucha), Perform/Pause, Fade and Cue Next, Mix Performance Now, Push/Drag Tempo, MIDI Learn y plantillas, MIDI clock | |
-| 7. Exportar | a fichero (AIFF/WAV/AAC, por canciones o por etiquetas), a Música (iTunes), CD de audio sin pausas (CUE/BIN + grabadora del sistema), botones de arriba a la derecha de la lista; imprimir biblioteca y lista | **hecho** salvo MP3 (macOS no trae codificador) e imprimir; la grabación física del CD falta probarla con una grabadora conectada |
+| **0. Formats** | lossless `.mmp` read/write; catalog; `.mxm`; preferences | **done**: 652/652 byte-identical playlists, also going through the API |
+| **1. Skeleton** | exact menus (generated from the nib), window with library/playlist/timeline/rack, library from the MixMeister catalog, open/save/append playlists, recents, inherited columns and widths, 2/4/6/8 strips, zoom, ruler, Snap To, per-track transitions, undo | **done** (see below) |
+| 2. Playback | Play/Pause, Stop, Jog, Previous/Next, Mix Now, preview, meters, selectable output (Audio Output Configuration), volume/EQ/pitch/tempo by markers, tempo ramps inside each track, master limiter | **done**, tested on the Mac Pro (7 transport steps); pending: tempo drag in beatmix transitions, reversed segments |
+| 3. Timeline editing | drag tracks and anchors, volume/EQ/label/loop/effect markers (add, move, edit, delete), Split, Reverse, Solo, overlays, tempo markers on the ruler, Snap | |
+| 4. Dialogs | Edit Tag (tap, ½×, 2×, key), Track Settings, Tweaks and Quick Save, Smart Playlist, Find Similar, categories, Clean Up/Import/Export Library, Add Files (analysis with the engine), Preferences | |
+| 5. Song Slicer and effects | Beat Slicer with metronome; Effects Rack with built-in effects equivalent to the original’s (AIR/NewBlue cannot be included); automated parameters | **done** (see below), including effect on part of a track, Tweaks, and AIR parameters |
+| 6. Live and output | dual output (main and preview), Perform/Pause, Fade and Cue Next, Mix Performance Now, Push/Drag Tempo, MIDI Learn and templates, MIDI clock | |
+| 7. Export | to file (AIFF/WAV/AAC, by songs or by labels), to Music (iTunes), gapless audio CD (CUE/BIN + system burner), buttons at the top right of the playlist; print library and playlist | **done** except MP3 (macOS has no encoder) and print; physical CD burning still needs testing with a connected burner |
 
-## Fase 1 — lo que ya hace la app
+## Phase 1 — what the app already does
 
-- **Menús**: los 12 menús y 10 contextuales del nib, con títulos, orden, separadores, atajos
-  (F6, F10–F12, ⌃G, ⌃W, V/T/M/B…) y selectores originales. Cambios: el nombre «MixMeister 8» y fuera
-  «Buy Now…» y «Register Online…». Lo que aún no está implementado sale desactivado.
-- **Biblioteca**: lee la biblioteca de MixMeister (copia, nunca el original), con búsqueda,
-  categorías, orden, KEY y KEYCODE (círculo de quintas desde La menor = ①, comprobado con la
-  biblioteca real) y las columnas visibles y anchuras que tenías en MixMeister.
-- **Lista**: abrir, añadir (Append), guardar y guardar como, en formato `.mmp` que MixMeister 7
-  vuelve a abrir. Encuentra el audio aunque la ruta sea de otro ordenador (Windows, otro disco):
-  identificador del fichero en la biblioteca, mismo nombre junto a la lista, nombre en la
-  biblioteca. Las pistas sin audio se ven en rojo.
-- **Línea de tiempo**: pistas colocadas como en MixMeister (el ancla de entrada sobre el ancla de
-  salida de la anterior), formas de onda, segmentos, envolventes de volumen y EQ, tempo, etiquetas,
-  bucles y anclas; regla en compases o tiempo; 2/4/6/8 carriles; zoom; CURRENT/REMAINING/TOTAL.
-- **Comprobado con Spinning310** (24 pistas) frente a MixMeister 7.8: tonalidades iguales, BPM igual
-  en 19 de 21 filas visibles, disposición igual, duración total 47:06 frente a 47:34. Lo que
-  falta en las dos últimas cifras son las rampas de tempo (fase 2).
+- **Menus**: the 12 menus and 10 contextual menus from the nib, with titles, order, separators, shortcuts
+  (F6, F10–F12, ⌃G, ⌃W, V/T/M/B…) and original selectors. Changes: the name “MixMeister 8” and removal of
+  “Buy Now…” and “Register Online…”. What is not yet implemented appears disabled.
+- **Library**: reads the MixMeister library (a copy, never the original), with search,
+  categories, sort, KEY and KEYCODE (circle of fifths from A minor = ①, checked against the
+  real library) and the visible columns and widths you had in MixMeister.
+- **Playlist**: open, append (Append), save, and save as, in `.mmp` format that MixMeister 7
+  opens again. Finds the audio even if the path is from another computer (Windows, another disk):
+  file identifier in the library, same name next to the playlist, name in the
+  library. Tracks without audio appear in red.
+- **Timeline**: tracks placed as in MixMeister (the intro anchor on the outro
+  anchor of the previous one), waveforms, segments, volume and EQ envelopes, tempo, labels,
+  loops, and anchors; ruler in bars or time; 2/4/6/8 strips; zoom; CURRENT/REMAINING/TOTAL.
+- **Checked with Spinning310** (24 tracks) against MixMeister 7.8: same keys, same BPM
+  on 19 of 21 visible rows, same layout, total duration 47:06 vs 47:34. What is
+  missing in the last two figures is the tempo ramps (phase 2).
 
-## Tempo (barra de tempos y Master BPM)
+## Tempo (tempo bar and Master BPM)
 
-- Barra de tempos bajo los carriles: marcadores de tempo (verde) y de tempo original (verde apagado);
-  clic derecho: Add Tempo Marker / Add Original Tempo Marker; sobre un marcador: Edit / Delete; doble
-  clic: editar el valor.
-- Master BPM: el tempo en el cursor; flechas (0,1 BPM) o tecleado: deja marcadores de tempo en el cursor.
-- Columna BPM de la lista: tempo a mitad de la pista. Spinning310: 19 de 21 filas iguales a MixMeister
-  7.8 (las filas 13 y 21 dependen del arrastre de tempo en las transiciones beatmix).
+- Tempo bar under the strips: tempo markers (green) and original tempo markers (dim green);
+  right-click: Add Tempo Marker / Add Original Tempo Marker; on a marker: Edit / Delete; double
+  click: edit the value.
+- Master BPM: the tempo at the cursor; arrows (0.1 BPM) or typing: leaves tempo markers at the cursor.
+- Playlist BPM column: tempo at the middle of the track. Spinning310: 19 of 21 rows equal to MixMeister
+  7.8 (rows 13 and 21 depend on tempo drag in beatmix transitions).
 
-## Efectos (Effects Rack) — comprobado en el Mac Pro
+## Effects (Effects Rack) — checked on the Mac Pro
 
-- Lista de efectos (pestaña Effects de la biblioteca, View › Effects): «Nombre - Fabricante», como el
-  original. 15 efectos propios —los 7 del original con su función (Distortion, Non-Lin Reverb, Delay,
-  Fuzz-Wah, Flanger, Filter Gate, Phaser) y Reverb, Parametric EQ, Stereoizer, MultiLimit, Limiter,
-  Compressor, Low-Pass, High-Pass— más todos los Audio Units de efectos instalados en el Mac (35 en el
-  Mac Pro: FabFilter, iZotope…), igual que el original admitía VST de otros fabricantes.
-- Se arrastran a una pista (efecto de la pista), al fondo de la línea de tiempo (master) o al rack;
-  doble clic: a la pista seleccionada.
-- Rack: a la izquierda Master Output o la pista, el desplegable de efectos, el de parámetros
-  (Enable/Bypass y los parámetros) y Clear Automation on this parameter / for this effect / Show the
-  Effect Control Panel (la interfaz del Audio Unit). A la derecha un módulo por efecto: Enable/Bypass,
-  nombre y knobs (arrastrar; ⇧ fino; doble clic = valor por defecto). Supr o clic derecho › Delete.
-- Automatización: con la mezcla sonando, mover el knob del parámetro elegido graba marcadores
-  0x08000000 (flag = instancia << 12 | parámetro; 0xFFF = Enable/Bypass) y se ven en la pista (cian).
-- Formato (EFXT): plugin_id = código de 4 letras (los propios «M8xx»), slot = número de instancia,
-  flags bit 0 = desactivado, parámetros normalizados. Los efectos del original se conservan intactos y
-  suenan con su equivalente propio (MultiLimit → Limiter).
-- Pruebas: los 15 cargan; exportación con cada uno distinta de la seca (correlación 0,62–0,99) y
-  Flanger a 0 idéntica a la seca; lista guardada = original + 86 bytes del EFXT; MixMeister 7.8 abre
-  esa lista (el efecto propio lo deja sin cargar, sin error).
+- Effects list (Effects tab of the library, View › Effects): “Name - Manufacturer”, like the
+  original. 15 built-in effects — the 7 from the original with their function (Distortion, Non-Lin Reverb, Delay,
+  Fuzz-Wah, Flanger, Filter Gate, Phaser) and Reverb, Parametric EQ, Stereoizer, MultiLimit, Limiter,
+  Compressor, Low-Pass, High-Pass — plus all effect Audio Units installed on the Mac (35 on the
+  Mac Pro: FabFilter, iZotope…), just as the original accepted VSTs from other manufacturers.
+- They drag onto a track (track effect), onto the timeline background (master), or onto the rack;
+  double-click: onto the selected track.
+- Rack: on the left Master Output or the track, the effects dropdown, the parameters
+  dropdown (Enable/Bypass and the parameters), and Clear Automation on this parameter / for this effect / Show the
+  Effect Control Panel (the Audio Unit interface). On the right one module per effect: Enable/Bypass,
+  name, and knobs (drag; ⇧ fine; double-click = default value). Delete or right-click › Delete.
+- Automation: with the mix playing, moving the knob of the chosen parameter records markers
+  0x08000000 (flag = instance << 12 | parameter; 0xFFF = Enable/Bypass) and they appear on the track (cyan).
+- Format (EFXT): plugin_id = 4-letter code (the built-in ones “M8xx”), slot = instance number,
+  flags bit 0 = disabled, normalized parameters. The original’s effects are kept intact and
+  play with their built-in equivalent (MultiLimit → Limiter).
+- Tests: all 15 load; export with each one different from dry (correlation 0.62–0.99) and
+  Flanger at 0 identical to dry; saved playlist = original + 86 bytes of the EFXT; MixMeister 7.8 opens
+  that playlist (it leaves the built-in effect unloaded, with no error).
 
-## Efecto en parte de una pista, Tweaks y efectos AIR — comprobado contra MixMeister 7.8 (29-10-2026)
+## Effect on part of a track, Tweaks, and AIR effects — checked against MixMeister 7.8 (29-10-2026)
 
-- **Efecto en un tramo:** arrastrar sobre una pista lo resalta (ajustado a Tools › Snap To, que ahora
-  se aplica); soltar un efecto dentro lo pone solo ahí: efecto desactivado + cuatro marcadores de
-  Enable/Bypass (0 y 1 al principio, 1 y 0 al final, el segundo de cada par 2 µs después), como el
-  original. Los efectos propios atienden a Enable/Bypass con un fundido de 10 ms (antes sonaban siempre).
-  Pruebas: la lista guardada por el original y un tramo hecho en MM8 solo cambian en ese tramo.
-- **Tweaks** (Tools › Tweaks… ⌃W, Quick Save Tweak ⌃S, y en los menús de la lista, la línea de tiempo y
-  la biblioteca): diálogo con Load, Save, Save As, Set As Default, Rename, Delete, Cancel (deshace lo
-  cargado) y OK; presets Beatmix, Simple y No Transition; columna TWEAKED («>»); la canción entra en
-  una lista con su Tweak por defecto. Mismo formato que el original (RIFF «MMDM»): el Tweak que genera
-  MM8 es **idéntico byte a byte** al que guardó MixMeister 7.8, y cargarlo deja la pista sonando igual.
-  MM8 no escribe en la biblioteca de MixMeister: guarda sus Tweaks en `~/Library/Application Support/
-  MixMeister 8/Tweaks/` y copia ahí los del original la primera vez.
-- **Efectos AIR:** el rack muestra sus parámetros con los nombres y el orden del original (mandos por
-  columnas, como el original) y sus valores reales (bloque «ACVS»); al editarlos se guardan donde el
-  original los espera. Los principales (Rate, Depth, Feedback, Mix, Drive…) se llevan al efecto propio
-  equivalente, también su automatización. AIR Phaser Rate con su escala medida (0,1–10 Hz).
-- Menú Tools: las entradas que el nib despacha por `handleMenuItem:` (con etiqueta) ya van a su acción.
+- **Effect on a section:** dragging on a track highlights it (snapped to Tools › Snap To, which now
+  applies); dropping an effect inside puts it only there: effect disabled + four
+  Enable/Bypass markers (0 and 1 at the start, 1 and 0 at the end, the second of each pair 2 µs later), like the
+  original. Original effects honor Enable/Bypass with a 10 ms fade (previously they always played).
+  Tests: the playlist saved by the original and a section made in MM8 differ only in that section.
+- **Tweaks** (Tools › Tweaks… ⌃W, Quick Save Tweak ⌃S, and in the playlist, timeline, and
+  library menus): dialog with Load, Save, Save As, Set As Default, Rename, Delete, Cancel (undoes what was
+  loaded), and OK; Beatmix, Simple, and No Transition presets; TWEAKED column (“>”); the song enters
+  a playlist with its default Tweak. Same format as the original (RIFF “MMDM”): the Tweak that
+  MM8 generates is **byte-identical** to the one MixMeister 7.8 saved, and loading it leaves the track sounding the same.
+  MM8 does not write to the MixMeister library: it stores its Tweaks in `~/Library/Application Support/
+  MixMeister 8/Tweaks/` and copies the original’s there the first time.
+- **AIR effects:** the rack shows their parameters with the original’s names and order (controls by
+  columns, like the original) and their real values (“ACVS” block); when edited they are saved where the
+  original expects them. The main ones (Rate, Depth, Feedback, Mix, Drive…) are mapped to the equivalent
+  built-in effect, including their automation. AIR Phaser Rate with its measured scale (0.1–10 Hz).
+- Tools menu: the entries the nib dispatches via `handleMenuItem:` (with a tag) already go to their action.
 
-## Song Slicer — comprobado contra MixMeister 7.8
+## Song Slicer — checked against MixMeister 7.8
 
-- Rejilla entre marcadores de compás (TKTM): entre dos marcadores, round(distancia/compás) compases
-  iguales; regla «compás:0» en cada marcador (Spinning310 pista 2: 0, 7, 9, 16, 20, 23, 28, 31, 50,
-  53, 61, 78 — igual que el original).
-- BPM original (insignia): arrastrar o **doble clic para escribirlo**. Cambia TKTH, el BPM de la pista y
-  sus marcadores de tempo original; con compás ×2 quedan los marcadores de compás par (de 101,96 a 50:
-  8:0, 10:0, 14:0, 25:0, como el original; el original quita también el último, MM8 lo deja).
-- Flechas blancas: mover la rejilla; primera/última línea: estirar o comprimir; mover un marcador
-  suelto; Add Measure Start Marker, Delete All Measure Markers, Restore default (análisis),
-  preescucha con metrónomo (clics propios). Save Measure Markers as Tweak abre el diálogo Tweaks.
+- Grid between bar markers (TKTM): between two markers, round(distance/bar) equal
+  bars; “bar:0” ruler at each marker (Spinning310 track 2: 0, 7, 9, 16, 20, 23, 28, 31, 50,
+  53, 61, 78 — same as the original).
+- Original BPM (badge): drag or **double-click to type it**. Changes TKTH, the track BPM, and
+  its original tempo markers; with bar ×2 the even bar markers remain (from 101.96 to 50:
+  8:0, 10:0, 14:0, 25:0, like the original; the original also removes the last one, MM8 leaves it).
+- White arrows: move the grid; first/last line: stretch or compress; move a loose
+  marker; Add Measure Start Marker, Delete All Measure Markers, Restore default (analysis),
+  preview with metronome (original clicks). Save Measure Markers as Tweak opens the Tweaks dialog.
 
-## Tempo del audio frente a tempo de la mezcla (corregido)
+## Audio tempo vs mix tempo (fixed)
 
-- La velocidad de una pista es tempo de la mezcla / tempo del audio (TRKH). El marcador de tempo
-  original es el tempo al que suena en la mezcla. Con esto Spinning310 dura 47:33 (original 47:34; antes
-  47:04). Doble clic en un BPM de la barra de tempos: se escribe ahí mismo.
+- A track’s speed is mix tempo / audio tempo (TRKH). The original tempo
+  marker is the tempo at which it sounds in the mix. With this Spinning310 lasts 47:33 (original 47:34; previously
+  47:04). Double-click a BPM on the tempo bar: it is typed right there.
 
-## Pendiente de averiguar (por experimento)
+## Still to find out (by experiment)
 
-- Cuándo MixMeister rotula una transición como «Simple Custom» o «Beatmix Custom» (la lista guarda
-  «No Transition» o «Beatmix 8»).
-- Orden de reproducción de los segmentos reordenados a mano (Spinning310, pista 3).
-- Tonalidades mayores en el catálogo (todas las de la biblioteca actual son menores).
-- Escalas de los parámetros de los AIR (salvo AIR Phaser Rate): hoy se llevan por la posición del mando.
-- Anclas exactas de los presets Simple y No Transition.
+- When MixMeister labels a transition “Simple Custom” or “Beatmix Custom” (the playlist stores
+  “No Transition” or “Beatmix 8”).
+- Playback order of segments reordered by hand (Spinning310, track 3).
+- Major keys in the catalog (all keys in the current library are minor).
+- AIR parameter scales (except AIR Phaser Rate): today they are mapped by knob position.
+- Exact anchors of the Simple and No Transition presets.
 
-## Compilar (en el Mac, Terminal)
+## Build (on the Mac, Terminal)
 
 ```bash
 cd ~/dev/mm8/mmstudio-next

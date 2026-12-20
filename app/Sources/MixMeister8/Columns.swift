@@ -1,12 +1,12 @@
 import AppKit
 
-/// Columnas de la biblioteca y de la lista: los mismos nombres, etiquetas (tags de Library ›
-/// Columns) y claves de preferencias que MixMeister ("Catalog<Clave>ColumnOrder/Width",
-/// "Playlist<Clave>ColumnOrder/Width"; orden −1 = oculta).
+/// Library and playlist columns: the same names, labels (Library › Columns tags) and preference
+/// keys as MixMeister ("Catalog<Key>ColumnOrder/Width", "Playlist<Key>ColumnOrder/Width";
+/// order −1 = hidden).
 struct ColumnDef {
-    let key: String        // clave de preferencias
-    let title: String      // cabecera
-    let tag: Int           // tag del ítem en Library › Columns (0 = solo lista)
+    let key: String        // preference key
+    let title: String      // header
+    let tag: Int           // item tag in Library › Columns (0 = playlist only)
     let toggle: String     // selector toggleX:
     let width: CGFloat
     let numeric: Bool
@@ -44,8 +44,8 @@ enum Columns {
     static let libraryKeys = all.filter { $0.key != "Index" && $0.key != "Transition" }.map(\.key)
     static let playlistKeys = all.filter { $0.key != "Tweaked" && $0.key != "Playlist" }.map(\.key)
 
-    /// Columnas visibles en orden, con anchura. Primero las de MixMeister 8; si no hay, las que
-    /// tenía MixMeister (com.mixmeister.*); si tampoco, las de fábrica del original.
+    /// Visible columns in order, with width. First MixMeister 8's; if none, MixMeister's
+    /// (com.mixmeister.*); if still none, the original factory defaults.
     static func layout(prefix: String, keys: [String], defaults: [String]) -> [(key: String, width: CGFloat)] {
         let mine = UserDefaults.standard
         let theirs = ["com.mixmeister.MixMeisterFusion", "com.mixmeister.MixMeisterStudio"].compactMap { UserDefaults(suiteName: $0) }

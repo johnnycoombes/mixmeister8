@@ -2,17 +2,17 @@ import AppKit
 import AudioToolbox
 import CryptoKit
 
-// Biblioteca de MixMeister 8 (File › Add Files to Library…, el botón ⊕ de la biblioteca, arrastrar
-// desde el Finder). Como el original (manual, «Get Your Music Ready»): las canciones entran al
-// momento y se analizan en segundo plano —tempo, tiempos, compás, tonalidad—; el BPM y la tonalidad
-// aparecen al terminar cada una. MixMeister 8 no escribe en la biblioteca de MixMeister: guarda las
-// suyas en ~/Library/Application Support/MixMeister 8/Library.json y las muestra junto a aquellas.
-// El análisis va en paralelo (todos los núcleos menos dos) y queda en caché por fichero: añadir la
-// canción a una lista ya no vuelve a analizarla.
+// MixMeister 8 library (File › Add Files to Library…, the ⊕ button in the library, drag
+// from the Finder). As in the original (manual, “Get Your Music Ready”): songs appear at
+// once and are analyzed in the background —tempo, beats, measure, key—; BPM and key
+// appear when each one finishes. MixMeister 8 does not write to the MixMeister library: it stores
+// its own in ~/Library/Application Support/MixMeister 8/Library.json and shows them alongside those.
+// Analysis runs in parallel (all cores minus two) and is cached per file: adding the
+// song to a playlist does not analyze it again.
 
-/// Caché en disco del análisis del motor, por fichero (ruta, tamaño, fecha) y versión del análisis.
+/// Disk cache of the engine analysis, per file (path, size, date) and analysis version.
 enum AnalysisCache {
-    /// Subir al cambiar el motor de análisis (las cifras guardadas dejan de valer).
+    /// Bump when the analysis engine changes (saved figures are no longer valid).
     static let version = "a4"
     private static let dir = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Caches/es.mixmeister8/analysis")
@@ -52,7 +52,7 @@ final class Library8 {
     }
     private struct Store: Codable { var entries: [Entry] = []; var monitored: [String] = [] }
 
-    /// MM8_LIBRARY: otra ruta (pruebas: no tocar la biblioteca de verdad).
+    /// MM8_LIBRARY: another path (tests: do not touch the real library).
     private let url: URL = {
         if let p = ProcessInfo.processInfo.environment["MM8_LIBRARY"] { return URL(fileURLWithPath: p) }
         return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/MixMeister 8/Library.json")
@@ -72,16 +72,16 @@ final class Library8 {
     var monitored: [String] { store.monitored }
     var isBusy: Bool { done < total }
 
-    /// Al arrancar: lo de MixMeister 8 a la biblioteca, lo pendiente a analizar y las carpetas vigiladas.
+    /// At launch: MixMeister 8 songs into the library, pending analysis, and monitored folders.
     func start() {
         publish()
         for e in store.entries where e.bpm == nil && e.failed != true { enqueue(e.path) }
         if !store.monitored.isEmpty { scanMonitored(); watch() }
     }
 
-    // MARK: Añadir
+    // MARK: Add
 
-    /// Ficheros o carpetas (recorre subcarpetas). Devuelve cuántas canciones nuevas.
+    /// Files or folders (walks subfolders). Returns how many new songs.
     @discardableResult
     func add(_ urls: [URL]) -> Int {
         var files: [String] = []
@@ -103,7 +103,7 @@ final class Library8 {
         return new.count
     }
 
-    /// Etiquetas del fichero (Core Audio) e identificador estable (MD5 del tamaño y el principio).
+    /// File tags (Core Audio) and a stable identifier (MD5 of the size and the start).
     private static func entry(for path: String) -> Entry {
         var info: [String: Any] = [:]
         var bitrate: UInt32 = 0
@@ -136,7 +136,7 @@ final class Library8 {
         return md5.finalize().map { String(format: "%02X", $0) }.joined()
     }
 
-    // MARK: Análisis en paralelo
+    // MARK: Parallel analysis
 
     private func enqueue(_ path: String) {
         if done >= total { total = 0; done = 0; started = Date() }
@@ -155,7 +155,7 @@ final class Library8 {
                 if !a.key.isEmpty { store.entries[i].keyTonic = a.key_tonic; store.entries[i].keyMinor = a.key_minor }
             } else { store.entries[i].failed = true }
         }
-        // Guardar y refrescar la biblioteca a ritmo humano, no 30 veces por segundo.
+        // Save and refresh the library at a human pace, not 30 times a second.
         if !saveScheduled {
             saveScheduled = true
             DispatchQueue.main.asyncAfter(deadline: .now() + (isBusy ? 1.0 : 0.05)) { [weak self] in
@@ -165,11 +165,11 @@ final class Library8 {
             }
         }
         progressChanged()
-        if !isBusy { Log.write(String(format: "biblioteca: %d canciones analizadas en %.1f s", total, Date().timeIntervalSince(started))) }
+        if !isBusy { Log.write(String(format: "library: %d songs analyzed in %.1f s", total, Date().timeIntervalSince(started))) }
     }
     private var saveScheduled = false
 
-    /// Para la cola (lo que falta se analiza la próxima vez que se abra la app).
+    /// Stops the queue (what remains is analyzed the next time the app opens).
     func cancel() {
         queue.cancelAllOperations()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
@@ -181,7 +181,7 @@ final class Library8 {
 
     private func progressChanged() { NotificationCenter.default.post(name: .libraryProgress, object: nil) }
 
-    // MARK: Biblioteca
+    // MARK: Library
 
     private func publish() {
         let items = store.entries.enumerated().map { i, e in
@@ -198,7 +198,7 @@ final class Library8 {
         if let d = try? JSONEncoder().encode(store) { try? d.write(to: url, options: .atomic) }
     }
 
-    // MARK: Carpetas vigiladas («Automatically add files by monitoring folders»)
+    // MARK: Monitored folders (“Automatically add files by monitoring folders”)
 
     func monitor(_ folders: [URL]) {
         for f in folders where !store.monitored.contains(f.path) { store.monitored.append(f.path) }
@@ -233,7 +233,7 @@ extension Notification.Name {
 }
 
 extension Engine {
-    /// Análisis con caché en disco (AnalysisCache): la segunda vez es inmediato.
+    /// Analysis with disk cache (AnalysisCache): the second time is immediate.
     static func analyzeCached(path: String) -> TrackAnalysis? {
         if let a = AnalysisCache.get(path) { return a }
         guard let a = try? analyze(path: path) else { return nil }
@@ -242,12 +242,12 @@ extension Engine {
     }
 }
 
-/// File › Add Files to Library… (AddMusicFilesToLibraryDlg.nib): los tres modos del original.
+/// File › Add Files to Library… (AddMusicFilesToLibraryDlg.nib): the original’s three modes.
 enum AddFilesDialog {
     static func run() {
         let a = NSAlert()
         a.messageText = "Add Music Files To The Library"
-        a.informativeText = "MixMeister supports these music file formats:\nAIFC, AIFF, AIF, M4A, MP3, WAV (y en MixMeister 8 también FLAC)"
+        a.informativeText = "MixMeister supports these music file formats:\nAIFC, AIFF, AIF, M4A, MP3, WAV (and in MixMeister 8 also FLAC)"
         a.addButton(withTitle: "Add files and/or folders...")
         a.addButton(withTitle: "Add a single file...")
         a.addButton(withTitle: "Automatically add files by monitoring folders...")
@@ -267,13 +267,13 @@ enum AddFilesDialog {
         p.prompt = "Add"
         if p.runModal() == .OK { done(p.urls) }
     }
-    /// Carpetas vigiladas: lista actual, añadir y dejar de vigilar.
+    /// Monitored folders: current list, add, and stop monitoring.
     private static func monitorDialog() {
         let lib = Library8.shared
         let a = NSAlert()
         a.messageText = "Automatically add files by monitoring folders"
-        a.informativeText = lib.monitored.isEmpty ? "No hay carpetas vigiladas. Las canciones nuevas que aparezcan en las carpetas vigiladas entran solas en la biblioteca."
-            : "Carpetas vigiladas:\n" + lib.monitored.joined(separator: "\n")
+        a.informativeText = lib.monitored.isEmpty ? "No folders are being monitored. New songs that appear in monitored folders are added to the library automatically."
+            : "Monitored folders:\n" + lib.monitored.joined(separator: "\n")
         a.addButton(withTitle: "Add Folder...")
         if !lib.monitored.isEmpty { a.addButton(withTitle: "Stop Monitoring All") }
         a.addButton(withTitle: "OK")

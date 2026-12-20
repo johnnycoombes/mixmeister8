@@ -1,4 +1,4 @@
-// json.hpp — JSON mínimo (valor, lectura, escritura) para la API en C. Sin dependencias.
+// json.hpp — minimal JSON (value, read, write) for the C API. No dependencies.
 #pragma once
 #include <cmath>
 #include <cstdint>
@@ -75,7 +75,7 @@ inline void write(const Value& x, std::string& out) {
     else if (auto d = std::get_if<double>(&x.v)) {
         if (!std::isfinite(*d)) { out += "null"; return; }
         char buf[40];
-        // %.17g conserva cualquier double; los enteros (posiciones en µs) salen sin decimales.
+        // %.17g preserves any double; integers (positions in µs) print without decimals.
         if (*d == std::floor(*d) && std::fabs(*d) < 9e15) std::snprintf(buf, sizeof buf, "%.0f", *d);
         else std::snprintf(buf, sizeof buf, "%.17g", *d);
         out += buf;
@@ -105,19 +105,19 @@ public:
     Value parse() {
         Value v = value();
         ws();
-        if (i_ != s_.size()) fail("texto sobrante");
+        if (i_ != s_.size()) fail("leftover text");
         return v;
     }
 
 private:
     const std::string& s_;
     std::size_t i_ = 0;
-    [[noreturn]] void fail(const char* m) { throw std::runtime_error(std::string("JSON: ") + m + " en la posición " + std::to_string(i_)); }
+    [[noreturn]] void fail(const char* m) { throw std::runtime_error(std::string("JSON: ") + m + " at position " + std::to_string(i_)); }
     void ws() { while (i_ < s_.size() && (s_[i_] == ' ' || s_[i_] == '\n' || s_[i_] == '\r' || s_[i_] == '\t')) ++i_; }
     bool eat(char c) { ws(); if (i_ < s_.size() && s_[i_] == c) { ++i_; return true; } return false; }
     Value value() {
         ws();
-        if (i_ >= s_.size()) fail("fin inesperado");
+        if (i_ >= s_.size()) fail("unexpected end");
         const char c = s_[i_];
         if (c == '{') {
             ++i_;
@@ -126,10 +126,10 @@ private:
             do {
                 ws();
                 std::string k = string();
-                if (!eat(':')) fail("falta ':'");
+                if (!eat(':')) fail("missing ':'");
                 o[k] = value();
             } while (eat(','));
-            if (!eat('}')) fail("falta '}'");
+            if (!eat('}')) fail("missing '}'");
             return o;
         }
         if (c == '[') {
@@ -137,7 +137,7 @@ private:
             Array a;
             if (eat(']')) return a;
             do a.push_back(value()); while (eat(','));
-            if (!eat(']')) fail("falta ']'");
+            if (!eat(']')) fail("missing ']'");
             return a;
         }
         if (c == '"') return string();
@@ -146,7 +146,7 @@ private:
         if (s_.compare(i_, 4, "null") == 0) return i_ += 4, Value(nullptr);
         std::size_t used = 0;
         const double d = std::stod(s_.substr(i_, 40), &used);
-        if (!used) fail("valor no válido");
+        if (!used) fail("invalid value");
         i_ += used;
         return d;
     }
@@ -157,13 +157,13 @@ private:
         else o += static_cast<char>(0xF0 | (cp >> 18)), o += static_cast<char>(0x80 | ((cp >> 12) & 0x3F)), o += static_cast<char>(0x80 | ((cp >> 6) & 0x3F)), o += static_cast<char>(0x80 | (cp & 0x3F));
     }
     std::string string() {
-        if (i_ >= s_.size() || s_[i_] != '"') fail("se esperaba una cadena");
+        if (i_ >= s_.size() || s_[i_] != '"') fail("expected a string");
         ++i_;
         std::string o;
         while (i_ < s_.size() && s_[i_] != '"') {
             char c = s_[i_++];
             if (c != '\\') { o += c; continue; }
-            if (i_ >= s_.size()) fail("escape cortado");
+            if (i_ >= s_.size()) fail("truncated escape");
             c = s_[i_++];
             switch (c) {
                 case 'n': o += '\n'; break;
@@ -172,7 +172,7 @@ private:
                 case 'b': o += '\b'; break;
                 case 'f': o += '\f'; break;
                 case 'u': {
-                    auto hex = [&] { if (i_ + 4 > s_.size()) fail("\\u cortado"); auto v = static_cast<std::uint32_t>(std::stoul(s_.substr(i_, 4), nullptr, 16)); i_ += 4; return v; };
+                    auto hex = [&] { if (i_ + 4 > s_.size()) fail("truncated \\u"); auto v = static_cast<std::uint32_t>(std::stoul(s_.substr(i_, 4), nullptr, 16)); i_ += 4; return v; };
                     std::uint32_t cp = hex();
                     if (cp >= 0xD800 && cp < 0xDC00 && s_.compare(i_, 2, "\\u") == 0) { i_ += 2; cp = 0x10000 + ((cp - 0xD800) << 10) + (hex() - 0xDC00); }
                     utf8(cp, o);
@@ -181,7 +181,7 @@ private:
                 default: o += c;
             }
         }
-        if (i_ >= s_.size()) fail("cadena sin cerrar");
+        if (i_ >= s_.size()) fail("unterminated string");
         ++i_;
         return o;
     }

@@ -1,31 +1,31 @@
-# Modelo Core Data del original (MmCatalog.mom)
+# Core Data model of the original (MmCatalog.mom)
 
-Decodificado con `tools/mom.py`. Tipos según NSAttributeType.
+Decoded with `tools/mom.py`. Types according to NSAttributeType.
 
 
-### TrackPreset  (clase: TrackPresetMO)
+### TrackPreset  (class: TrackPresetMO)
 - trackPresetData: Binary
 - lastUpdated: Date
 - smallFingerprint: Binary
-- profileWorkItem: -> ProfileWorkItem (a-muchos)
+- profileWorkItem: -> ProfileWorkItem (to-many)
 - syncRequired: Int32
-- trackPresetID: Int32 (obligatorio)
+- trackPresetID: Int32 (required)
 - trackPresetName: String
 - trackPresetGlobalID: String
-- catalog: -> Catalog (a-uno)
+- catalog: -> Catalog (to-one)
 
-### Category  (clase: CategoryMO)
+### Category  (class: CategoryMO)
 - lastUpdated: Date
 - categoryGlobalID: String
-- catalog: -> Catalog (a-muchos)
+- catalog: -> Catalog (to-many)
 - categoryName: String
 - categoryID: Int32
 
-### Catalog  (clase: CatalogItemMO)
+### Catalog  (class: CatalogItemMO)
 - pendingDefaultMixClear: Int32
-- profileWorkItem: -> ProfileWorkItem (a-muchos)
+- profileWorkItem: -> ProfileWorkItem (to-many)
 - catalogGlobalID: String
-- category: -> Category (a-muchos)
+- category: -> Category (to-many)
 - beatCount: Int32
 - genre: String
 - comments: String
@@ -51,25 +51,25 @@ Decodificado con `tools/mom.py`. Tipos según NSAttributeType.
 - bitRate: Int32
 - sampleCount: Int64
 - dateAdded: Date
-- trackPreset: -> TrackPreset (a-muchos)
+- trackPreset: -> TrackPreset (to-many)
 - user2: String
 - thumbNail: Binary
-- montagePreset: -> MontagePreset (a-muchos)
-- defaultTrackPreset: -> TrackPreset (a-uno)
+- montagePreset: -> MontagePreset (to-many)
+- defaultTrackPreset: -> TrackPreset (to-one)
 - rating: Int32
 
-### MontagePreset  (clase: $null)
+### MontagePreset  (class: $null)
 - flags: Int32
-- catalog: -> Catalog (a-muchos)
+- catalog: -> Catalog (to-many)
 - transitionLength: Float
 - name: String
 - styleID: Int32
 - transitionID: Int32
 
-### ProfileWorkItem  (clase: ProfileWorkItemMO)
-- trackPreset: -> TrackPreset (a-uno)
-- catalog: -> Catalog (a-uno)
-- workItemID: Int32 (obligatorio)
+### ProfileWorkItem  (class: ProfileWorkItemMO)
+- trackPreset: -> TrackPreset (to-one)
+- catalog: -> Catalog (to-one)
+- workItemID: Int32 (required)
 - priority: Int32
 - checkoutExpirationDate: Date
 - action: String

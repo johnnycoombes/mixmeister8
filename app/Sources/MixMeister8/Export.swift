@@ -3,17 +3,17 @@ import AppKit
 import UniformTypeIdentifiers
 import MMNEngine
 
-/// Exportar la mezcla (File › Export Playlist to File…, Export Playlist to iTunes…, Burn CD… y
-/// los dos botones de arriba a la derecha de la lista, como en el original).
+/// Export the mix (File › Export Playlist to File…, Export Playlist to iTunes…, Burn CD… and
+/// the two buttons at the top right of the playlist, as in the original).
 ///
-/// Se renderiza con el mismo MixGraph que suena en directo, en modo sin conexión (más rápido que
-/// tiempo real), por bloques de 1024 muestras: en cada bloque se aplican volumen, EQ y tempo.
+/// Rendered with the same MixGraph that plays live, in offline mode (faster than
+/// real time), in 1024-sample blocks: each block applies volume, EQ and tempo.
 enum Exporter {
     enum Kind: Int, CaseIterable {
         case aiff, wav, aac, aiff24, wav24, flac
-        var title: String { ["AIFF (16 bits)", "WAV (16 bits)", "AAC (M4A)", "AIFF (24 bits)", "WAV (24 bits)", "FLAC (24 bits, sin pérdida)"][rawValue] }
+        var title: String { ["AIFF (16 bits)", "WAV (16 bits)", "AAC (M4A)", "AIFF (24 bits)", "WAV (24 bits)", "FLAC (24 bits, lossless)"][rawValue] }
         var ext: String { ["aif", "wav", "m4a", "aif", "wav", "flac"][rawValue] }
-        /// 16 bits: se escribe con dither TPDF (sin él, el redondeo distorsiona los pasajes suaves).
+        /// 16 bits: written with TPDF dither (without it, rounding distorts quiet passages).
         var is16: Bool { self == .aiff || self == .wav }
         var settings: [String: Any] {
             let sr = Exporter.sampleRate
@@ -28,25 +28,25 @@ enum Exporter {
                                 AVEncoderBitDepthHintKey: 24]
             }
         }
-        /// Espacio aproximado por minuto (como «Estimated Disk Space Required» del original).
+        /// Approximate space per minute (like the original “Estimated Disk Space Required”).
         var bytesPerMinute: Double { (self == .aac ? 1.9e6 : self == .flac ? 9.5e6 : (is16 ? 10.6e6 : 15.9e6)) * Exporter.sampleRate / 44100 }
     }
     enum Split: Int { case none, songs, labels }
 
-    /// Frecuencia del render (44,1 o 48 kHz; el CD siempre 44,1). Se fija al empezar cada exportación.
+    /// Render sample rate (44.1 or 48 kHz; CD is always 44.1). Set at the start of each export.
     static var sampleRate = 44100.0
 
-    /// Opciones de exportación nuevas en MixMeister 8.
+    /// Export options new in MixMeister 8.
     struct Options {
         var sampleRate = 44100.0
-        /// Normalizar la sonoridad a este valor (LUFS integrados, EBU R128), sin pasar de −1 dBTP.
+        /// Normalize loudness to this value (integrated LUFS, EBU R128), without going above −1 dBTP.
         var normalize: Double? = nil
     }
     static var lastReport = ""
-    /// Aviso para el usuario tras exportar (p. ej. si la normalización ha tenido que limitar mucho).
+    /// Warning for the user after export (e.g. if normalization had to limit a lot).
     static var lastWarning: String?
 
-    /// Mide la sonoridad integrada y el pico real de la mezcla (una pasada de render).
+    /// Measures integrated loudness and true peak of the mix (one render pass).
     static func measure(layout: MixLayout, doc: PLDocument, audioPath: @escaping (Int) -> String?,
                         progress: (Double) -> Bool) throws -> (lufs: Double, truePeak: Double) {
         let m = mmn_loud_new(sampleRate, 2)
@@ -57,13 +57,13 @@ enum Exporter {
         }
         return (mmn_loud_integrated(m), mmn_loud_truepeak_db(m))
     }
-    /// Ganancia para llegar a `target` LUFS sin pasar de −1 dBTP.
+    /// Gain to reach `target` LUFS without going above −1 dBTP.
     static func normalizationGain(target: Double, measured: (lufs: Double, truePeak: Double)) -> Double {
         guard measured.lufs.isFinite else { return 1 }
         var g = target - measured.lufs
         if measured.truePeak.isFinite, measured.truePeak + g > -1 { g = -1 - measured.truePeak }
-        lastReport = String(format: "medida %.2f LUFS, pico real %.2f dBTP → ganancia %+.2f dB (objetivo %.1f LUFS)", measured.lufs, measured.truePeak, g, target)
-        Log.write("normalización: " + lastReport)
+        lastReport = String(format: "measured %.2f LUFS, true peak %.2f dBTP → gain %+.2f dB (target %.1f LUFS)", measured.lufs, measured.truePeak, g, target)
+        Log.write("normalization: " + lastReport)
         return pow(10, g / 20)
     }
     static func applyGain(_ b: AVAudioPCMBuffer, _ g: Float) {
@@ -71,7 +71,7 @@ enum Exporter {
         for c in 0..<Int(b.format.channelCount) { for i in 0..<Int(b.frameLength) { ch[c][i] *= g } }
     }
 
-    /// Instantes de corte (s de la mezcla): inicio de cada canción o cada etiqueta.
+    /// Cut instants (s of the mix): start of each song or each label.
     static func cuts(_ split: Split, layout: MixLayout, doc: PLDocument) -> [Double] {
         switch split {
         case .none: return [0]
@@ -86,12 +86,12 @@ enum Exporter {
         }
     }
 
-    /// Renderiza la mezcla. `sink` recibe cada bloque (estéreo, float) y el instante de la mezcla.
+    /// Renders the mix. `sink` receives each block (stereo, float) and the mix instant.
     ///
-    /// Velocidad: el render sin conexión de AVAudioEngine usa un solo núcleo. En paralelo, cada
-    /// pista se renderiza entera en su propio motor (reproductor → tempo → EQ → volumen → efectos de
-    /// la pista, exactamente como en el render seguido, sin cortarla nunca) y una pasada final las
-    /// suma y aplica los efectos del master y el limitador. `parallel: false` = como antes.
+    /// Speed: AVAudioEngine’s offline render uses a single core. In parallel, each
+    /// track is rendered whole on its own engine (player → tempo → EQ → volume → track
+    /// effects, exactly as in the sequential render, never cutting it) and a final pass
+    /// sums them and applies master effects and the limiter. `parallel: false` = as before.
     static var parallelDefault = !CommandLine.arguments.contains("--serial")
     static func render(layout: MixLayout, doc: PLDocument, audioPath: @escaping (Int) -> String?, parallel: Bool = parallelDefault,
                        progress: (Double) -> Bool, sink: (AVAudioPCMBuffer, Double) throws -> Void) throws {
@@ -107,7 +107,7 @@ enum Exporter {
         defer { try? FileManager.default.removeItem(at: tmp) }
         let fmt = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)!
         let lock = NSLock()
-        // Cada pista: desde justo antes de que entre hasta 6 s después de acabar (colas de efectos).
+        // Each track: from just before it enters until 6 s after it ends (effect tails).
         struct Stem { let item: MixLayout.Item; let from: AVAudioFramePosition; let to: AVAudioFramePosition; let url: URL }
         let stems = items.map { it -> Stem in
             let a = max(0, AVAudioFramePosition((it.mixStart - 0.05) * sampleRate))
@@ -121,7 +121,7 @@ enum Exporter {
         let group = DispatchGroup()
         group.enter()
         DispatchQueue.global(qos: .userInitiated).async {
-            // Las más largas primero, para que no quede una sola al final.
+            // Longest first, so a single one is not left at the end.
             let order = stems.indices.sorted { stems[$0].to - stems[$0].from > stems[$1].to - stems[$1].from }
             DispatchQueue.concurrentPerform(iterations: order.count) { k in
                 let i = order[k], st = stems[i]
@@ -141,11 +141,11 @@ enum Exporter {
             lock.lock(); let frac = Double(done.reduce(0, +)) / work; lock.unlock()
             if !progress(0.8 * frac) { lock.lock(); cancelled = true; lock.unlock() }
         }
-        if cancelled && errors.isEmpty { throw EngineError.message("Cancelado") }
+        if cancelled && errors.isEmpty { throw EngineError.message("Cancelled") }
         if let e = errors.first { throw e }
 
-        // Pasada final: las pistas renderizadas, cada una en su muestra de inicio → mezclador →
-        // efectos del master → limitador.
+        // Final pass: the rendered tracks, each at its start sample → mixer →
+        // master effects → limiter.
         let engine = AVAudioEngine()
         try engine.enableManualRenderingMode(.offline, format: fmt, maximumFrameCount: 1024)
         let g = MixGraph(engine: engine, layout: layout, doc: doc, only: -1, master: true)
@@ -171,19 +171,19 @@ enum Exporter {
         var k: AVAudioFramePosition = 0
         while k < end {
             let st = try engine.renderOffline(AVAudioFrameCount(min(1024, end - k)), to: buf)
-            guard st == .success else { if st == .error { throw EngineError.message("error al renderizar") }; continue }
+            guard st == .success else { if st == .error { throw EngineError.message("render error") }; continue }
             let got = AVAudioFramePosition(buf.frameLength)
             if k + got > lat {
                 let skip = AVAudioFrameCount(max(0, lat - k))
                 try sink(skip > 0 ? slice(buf, skip, buf.frameLength - skip) : buf, Double(max(0, k - lat)) / sampleRate)
             }
             k += got
-            if k % (1024 * 200) < 1024, !progress(0.8 + 0.2 * Double(k) / Double(end)) { throw EngineError.message("Cancelado") }
+            if k % (1024 * 200) < 1024, !progress(0.8 + 0.2 * Double(k) / Double(end)) { throw EngineError.message("Cancelled") }
         }
     }
 
-    /// Renderiza las muestras [from, to) de la mezcla con un motor propio. Empieza `preroll` antes
-    /// (y descuenta el retardo del limitador) para que lo entregado sea igual que en un render seguido.
+    /// Renders mix samples [from, to) with its own engine. Starts `preroll` earlier
+    /// (and subtracts limiter delay) so what is delivered matches a sequential render.
     private static func renderRange(layout: MixLayout, doc: PLDocument, audioPath: @escaping (Int) -> String?,
                                     from: AVAudioFramePosition, to: AVAudioFramePosition, preroll: AVAudioFramePosition,
                                     only: Int? = nil, master: Bool = true,
@@ -194,14 +194,14 @@ enum Exporter {
         let start = max(0, from - preroll)
         let t0 = Double(start) / sampleRate
         let g = MixGraph(engine: engine, layout: layout, doc: doc, only: only, master: master)
-        guard g.build(from: t0, audioPath: audioPath) > 0 || from > 0 || only != nil else { throw EngineError.message("No se encuentra el audio de ninguna pista.") }
+        guard g.build(from: t0, audioPath: audioPath) > 0 || from > 0 || only != nil else { throw EngineError.message("Audio for no track could be found.") }
         g.schedule(from: t0)
         g.update(at: t0)
         try engine.start()
         g.start(at: nil)
-        defer { engine.stop(); g.teardown() }   // primero parar: con el motor en marcha no se puede desmontar
+        defer { engine.stop(); g.teardown() }   // stop first: the graph cannot be torn down while the engine is running
         let buf = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: 1024)!
-        // Muestra k del render = instante start + (k − lat) de la mezcla.
+        // Render sample k = mix instant start + (k − lat).
         let lat = AVAudioFramePosition(g.latencyFrames)
         let skipTo = (from - start) + lat, end = (to - start) + lat
         var k: AVAudioFramePosition = 0
@@ -209,18 +209,18 @@ enum Exporter {
             g.update(at: t0 + Double(k) / sampleRate)
             let want = AVAudioFrameCount(min(1024, end - k))
             let st = try engine.renderOffline(want, to: buf)
-            guard st == .success else { if st == .error { throw EngineError.message("error al renderizar") }; continue }
+            guard st == .success else { if st == .error { throw EngineError.message("render error") }; continue }
             let got = AVAudioFramePosition(buf.frameLength)
             if k + got > skipTo {
                 let skip = AVAudioFrameCount(max(0, skipTo - k))
                 try sink(skip > 0 ? slice(buf, skip, buf.frameLength - skip) : buf, Double(from + max(0, k - skipTo)) / sampleRate)
             }
             k += got
-            if !progress(max(0, k - skipTo)) { throw EngineError.message("Cancelado") }
+            if !progress(max(0, k - skipTo)) { throw EngineError.message("Cancelled") }
         }
     }
 
-    /// Exporta a uno o varios ficheros. Devuelve los ficheros escritos.
+    /// Exports to one or more files. Returns the files written.
     static func toFiles(base: URL, kind: Kind, split: Split, options: Options = Options(), progress: (Double) -> Bool) throws -> [URL] {
         let s = Session.shared
         let layout = s.layout, doc = s.doc
@@ -235,22 +235,22 @@ enum Exporter {
             let m = try measure(layout: layout, doc: doc, audioPath: path) { progress(0.3 * $0) }
             let g = target - m.lufs
             if g <= 0 || m.truePeak + g <= -1 {
-                // Basta con una ganancia limpia después del render.
+                // A clean gain after the render is enough.
                 gain = Float(normalizationGain(target: target, measured: m))
                 prog = { progress(0.3 + 0.7 * $0) }
             } else {
-                // Hay que subir más de lo que deja el pico: la ganancia va antes del limitador (techo
-                // −1,5 dBFS, para que el pico real no pase de −1 dBTP). El limitador comprime: la sonoridad crece menos que la ganancia, así que se busca la
-                // ganancia por la secante (hasta 3 medidas, para al quedar a ±0,2 LU).
+                // Gain must rise more than the peak allows: gain goes before the limiter (ceiling
+                // −1.5 dBFS, so true peak does not exceed −1 dBTP). The limiter compresses: loudness grows less than the gain, so the
+                // gain is found by the secant method (up to 3 measures, stopping within ±0.2 LU).
                 MixGraph.exportCeilingDB = -1.5
-                // (la medida inicial se hizo con el limitador normal, así que no entra en la secante: el
-                // primer paso usa pendiente 1 y los siguientes, las dos últimas medidas con techo −1,5)
+                // (the initial measure used the normal limiter, so it does not enter the secant: the
+                // first step uses slope 1 and later ones use the last two measures with ceiling −1.5)
                 var prev: (g: Double, l: Double)? = nil
                 var g1 = g, l1 = m.lufs
                 for k in 0..<3 {
                     MixGraph.exportPreGainDB = g1
                     l1 = try measure(layout: layout, doc: doc, audioPath: path) { progress(0.3 + 0.15 * (Double(k) + $0)) }.lufs
-                    Log.write(String(format: "normalización: +%.2f dB antes del limitador → %.2f LUFS", g1, l1))
+                    Log.write(String(format: "normalization: +%.2f dB before the limiter → %.2f LUFS", g1, l1))
                     if abs(target - l1) <= 0.2 || !l1.isFinite { break }
                     var slope = 1.0
                     if let p = prev, abs(g1 - p.g) > 0.01 { slope = min(1.5, max(0.05, (l1 - p.l) / (g1 - p.g))) }
@@ -259,14 +259,14 @@ enum Exporter {
                     g1 = g2
                     MixGraph.exportPreGainDB = g1
                 }
-                lastReport = String(format: "medida %.2f LUFS (pico real %.2f dBTP); ganancia antes del limitador %+.2f dB (techo −1,5 dBFS) para %.1f LUFS",
+                lastReport = String(format: "measured %.2f LUFS (true peak %.2f dBTP); gain before the limiter %+.2f dB (ceiling −1.5 dBFS) for %.1f LUFS",
                                     m.lufs, m.truePeak, MixGraph.exportPreGainDB, target)
-                Log.write("normalización: " + lastReport)
-                // Cuánto recorta el limitador (ganancia puesta − sonoridad ganada, ≈ objetivo − medida).
+                Log.write("normalization: " + lastReport)
+                // How much the limiter cuts (applied gain − loudness gained, ≈ target − measured).
                 let squash = MixGraph.exportPreGainDB - (target - m.lufs)
                 if squash > 6 {
-                    lastWarning = String(format: "Para llegar a %.0f LUFS el limitador ha tenido que recortar unos %.0f dB los picos, porque los de la mezcla ya estaban casi al máximo (%.1f LUFS con pico real %.1f dBTP). Puede sonar aplastada; con un objetivo más bajo conservará la pegada.", target, squash, m.lufs, m.truePeak)
-                    Log.write("normalización: aviso, limitación de \(String(format: "%.1f", squash)) dB")
+                    lastWarning = String(format: "To reach %.0f LUFS the limiter had to cut about %.0f dB of peaks, because the mix peaks were already near maximum (%.1f LUFS with true peak %.1f dBTP). It may sound squashed; a lower target will keep the punch.", target, squash, m.lufs, m.truePeak)
+                    Log.write("normalization: warning, limiting of \(String(format: "%.1f", squash)) dB")
                 }
                 prog = { progress(0.75 + 0.25 * $0) }
             }
@@ -289,7 +289,7 @@ enum Exporter {
         try render(layout: layout, doc: doc, audioPath: { s.audioPath($0) }, progress: prog) { fbuf, t in
             applyGain(fbuf, gain)
             let buf = kind.is16 ? dither.toInt16(fbuf) : fbuf
-            // ¿Hay un corte dentro de este bloque?
+            // Is there a cut inside this block?
             let len = Double(buf.frameLength) / sampleRate
             if next < cuts.count, cuts[next] < t + len {
                 let k = AVAudioFrameCount(max(0, min(Double(buf.frameLength), (cuts[next] - t) * sampleRate)))
@@ -318,13 +318,13 @@ enum Exporter {
         return out
     }
 
-    /// Imagen de CD de audio sin pausas: un BIN (PCM 16 bits, 44,1 kHz) y su CUE con una pista en
-    /// cada corte, alineada a sectores de CD (588 muestras = 1/75 s).
+    /// Gapless audio CD image: a BIN (16-bit PCM, 44.1 kHz) and its CUE with a track at
+    /// each cut, aligned to CD sectors (588 samples = 1/75 s).
     static func cdImage(dir: URL, split: Split, progress: (Double) -> Bool) throws -> URL {
         let s = Session.shared
         let layout = s.layout, doc = s.doc
         sampleRate = 44100
-        if layout.total > 80 * 60 { throw EngineError.message(String(format: "La mezcla dura %d:%02d y no cabe en un CD (máximo 80 minutos).", Int(layout.total) / 60, Int(layout.total) % 60)) }
+        if layout.total > 80 * 60 { throw EngineError.message(String(format: "The mix is %d:%02d long and does not fit on a CD (80 minutes maximum).", Int(layout.total) / 60, Int(layout.total) % 60)) }
         let bin = dir.appendingPathComponent("mezcla.bin"), cue = dir.appendingPathComponent("mezcla.cue")
         FileManager.default.createFile(atPath: bin.path, contents: nil)
         let h = try FileHandle(forWritingTo: bin)
@@ -341,7 +341,7 @@ enum Exporter {
             }
             pcm.withUnsafeBytes { h.write(Data($0)) }
         }
-        // Rellenar hasta sector completo (2352 bytes).
+        // Pad to a full sector (2352 bytes).
         let size = (try? FileManager.default.attributesOfItem(atPath: bin.path)[.size] as? Int) ?? 0
         if size % 2352 != 0 { h.write(Data(count: 2352 - size % 2352)) }
         var text = "FILE \"mezcla.bin\" BINARY\n"
@@ -356,7 +356,7 @@ enum Exporter {
         return cue
     }
 
-    /// ¿Hay grabadora? (drutil list)
+    /// Is there a burner? (drutil list)
     static func burner() -> String? {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/drutil")
@@ -371,7 +371,7 @@ enum Exporter {
     }
 }
 
-// MARK: - Diálogos (los del original: FileOrDeviceDlg, SavePlaylistAudio, CdBurnerDlg, ProgressStatus)
+// MARK: - Dialogs (the original ones: FileOrDeviceDlg, SavePlaylistAudio, CdBurnerDlg, ProgressStatus)
 
 final class ExportUI: NSObject {
     static let shared = ExportUI()
@@ -379,7 +379,7 @@ final class ExportUI: NSObject {
     private var bar: NSProgressIndicator?
     private var cancelled = false
 
-    /// Botón «Export playlist to a file or iTunes»: FileOrDeviceDlg.
+    /// “Export playlist to a file or iTunes” button: FileOrDeviceDlg.
     func chooseFileOrDevice() {
         let a = NSAlert()
         a.messageText = "What would you like to do?"
@@ -391,7 +391,7 @@ final class ExportUI: NSObject {
         m.selected == 0 ? exportToFile() : exportToMusic()
     }
 
-    /// File › Export Playlist to File…: guardar con tipo, formato y separación (SavePlaylistAudio).
+    /// File › Export Playlist to File…: save with type, format and split (SavePlaylistAudio).
     func exportToFile() {
         guard ready() else { return }
         let p = NSSavePanel()
@@ -401,9 +401,9 @@ final class ExportUI: NSObject {
         let type = NSPopUpButton(frame: NSRect(x: 135, y: 122, width: 230, height: 26)); type.addItems(withTitles: Exporter.Kind.allCases.map(\.title))
         let d = UserDefaults.standard
         type.selectItem(at: d.integer(forKey: "MM8 Export Kind"))
-        // Nuevo en MixMeister 8: frecuencia y normalización de sonoridad.
+        // New in MixMeister 8: sample rate and loudness normalization.
         let srL = NSTextField(labelWithString: "Sample rate:"); srL.frame = NSRect(x: 10, y: 96, width: 120, height: 18)
-        let sr = NSPopUpButton(frame: NSRect(x: 135, y: 92, width: 230, height: 26)); sr.addItems(withTitles: ["44,1 kHz (CD)", "48 kHz (vídeo)"])
+        let sr = NSPopUpButton(frame: NSRect(x: 135, y: 92, width: 230, height: 26)); sr.addItems(withTitles: ["44.1 kHz (CD)", "48 kHz (video)"])
         sr.selectItem(at: d.double(forKey: "MM8 Export Rate") == 48000 ? 1 : 0)
         let nL = NSTextField(labelWithString: "Normalize:"); nL.frame = NSRect(x: 10, y: 66, width: 120, height: 18)
         let norm = NSPopUpButton(frame: NSRect(x: 135, y: 62, width: 230, height: 26))
@@ -428,12 +428,12 @@ final class ExportUI: NSObject {
         d.set(type.indexOfSelectedItem, forKey: "MM8 Export Kind")
         d.set(opt.sampleRate, forKey: "MM8 Export Rate")
         d.set(norm.indexOfSelectedItem, forKey: "MM8 Export Normalize")
-        run(opt.normalize == nil ? "Exportando la mezcla…" : "Midiendo la sonoridad y exportando…",
+        run(opt.normalize == nil ? "Exporting the mix…" : "Measuring loudness and exporting…",
             work: { prog in try Exporter.toFiles(base: url, kind: kind, split: split, options: opt, progress: prog) }) { urls in
             NSWorkspace.shared.activateFileViewerSelecting(urls)
             if let w = Exporter.lastWarning {
                 let a = NSAlert()
-                a.messageText = "Exportación terminada, con aviso de sonoridad"
+                a.messageText = "Export finished, with a loudness warning"
                 a.informativeText = w
                 a.runModal()
             }
@@ -451,7 +451,7 @@ final class ExportUI: NSObject {
         sizeLabel?.stringValue = String(format: "Estimated Disk Space Required: %.0f MB", Session.shared.layout.total / 60 * k.bytesPerMinute / 1e6)
     }
 
-    /// File › Export Playlist to iTunes…: SaveToDevice (artista y título) y se añade a Música.
+    /// File › Export Playlist to iTunes…: SaveToDevice (artist and title) and added to Music.
     func exportToMusic() {
         guard ready() else { return }
         let a = NSAlert()
@@ -468,7 +468,7 @@ final class ExportUI: NSObject {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("MixMeister8-export-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let base = dir.appendingPathComponent("\(artist.stringValue) - \(title.stringValue).m4a")
-        run("Preparando la mezcla para Música…", work: { prog in try Exporter.toFiles(base: base, kind: .aac, split: .none, progress: prog) }) { urls in
+        run("Preparing the mix for Music…", work: { prog in try Exporter.toFiles(base: base, kind: .aac, split: .none, progress: prog) }) { urls in
             for u in urls {
                 let p = Process()
                 p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
@@ -478,13 +478,13 @@ final class ExportUI: NSObject {
         }
     }
 
-    /// File › Burn CD… y el botón «Burn Playlist onto an Audio CD» (CdBurnerDlg).
+    /// File › Burn CD… and the “Burn Playlist onto an Audio CD” button (CdBurnerDlg).
     func burnCD() {
         guard ready() else { return }
         let L = Session.shared.layout
         let a = NSAlert()
         a.messageText = "Burn Playlist onto an Audio CD"
-        a.informativeText = String(format: "Duración de la mezcla: %d:%02d (cabe en un CD de 80 min si no pasa de 80:00).\nInserta un CD-R en blanco.", Int(L.total) / 60, Int(L.total) % 60)
+        a.informativeText = String(format: "Mix duration: %d:%02d (fits an 80 min CD if it does not exceed 80:00).\nInsert a blank CD-R.", Int(L.total) / 60, Int(L.total) % 60)
         let m = NSMatrixLike(["Automatically split into tracks", "Split into tracks at Label Markers"])
         let l = NSTextField(labelWithString: "Layout Options:"); l.frame = NSRect(x: 0, y: 50, width: 200, height: 18)
         let v = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 70)); v.addSubview(l); v.addSubview(m.view)
@@ -494,13 +494,13 @@ final class ExportUI: NSObject {
         let split: Exporter.Split = m.selected == 0 ? .songs : .labels
         guard let drive = Exporter.burner() else {
             let e = NSAlert()
-            e.messageText = "No hay ninguna grabadora de CD conectada"
-            e.informativeText = "Conecta una grabadora de CD/DVD (por ejemplo, una externa USB) y vuelve a intentarlo. Si quieres, puedo dejarte la imagen del CD (CUE/BIN) para grabarla después."
-            e.addButton(withTitle: "Guardar imagen CUE/BIN…"); e.addButton(withTitle: "Cancel")
+            e.messageText = "No CD burner is connected"
+            e.informativeText = "Connect a CD/DVD burner (for example an external USB drive) and try again. If you want, a CD image (CUE/BIN) can be saved to burn later."
+            e.addButton(withTitle: "Save CUE/BIN Image…"); e.addButton(withTitle: "Cancel")
             if e.runModal() == .alertFirstButtonReturn {
-                let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true; p.prompt = "Guardar aquí"
+                let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true; p.prompt = "Save Here"
                 guard p.runModal() == .OK, let dir = p.url else { return }
-                run("Creando la imagen del CD…", work: { prog in [try Exporter.cdImage(dir: dir, split: split, progress: prog)] }) { urls in
+                run("Creating the CD image…", work: { prog in [try Exporter.cdImage(dir: dir, split: split, progress: prog)] }) { urls in
                     NSWorkspace.shared.activateFileViewerSelecting(urls)
                 }
             }
@@ -508,32 +508,32 @@ final class ExportUI: NSObject {
         }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("MixMeister8-cd-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        run("Preparando el CD (\(drive))…", work: { prog in [try Exporter.cdImage(dir: dir, split: split, progress: prog)] }) { urls in
+        run("Preparing the CD (\(drive))…", work: { prog in [try Exporter.cdImage(dir: dir, split: split, progress: prog)] }) { urls in
             guard let cue = urls.first else { return }
-            self.run("Grabando el CD…", work: { _ in
+            self.run("Burning the CD…", work: { _ in
                 let p = Process()
                 p.executableURL = URL(fileURLWithPath: "/usr/bin/drutil")
                 p.arguments = ["burn", "-noverify", "-eject", cue.path]
                 let err = Pipe(); p.standardError = err; p.standardOutput = err
                 try p.run(); p.waitUntilExit()
-                try? FileManager.default.removeItem(at: dir)          // como el original: borra los temporales
+                try? FileManager.default.removeItem(at: dir)          // as in the original: deletes the temporaries
                 if p.terminationStatus != 0 { throw EngineError.message(String(decoding: err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)) }
                 return [cue]
             }) { _ in
-                let ok = NSAlert(); ok.messageText = "CD grabado"; ok.runModal()
+                let ok = NSAlert(); ok.messageText = "CD burned"; ok.runModal()
             }
         }
     }
 
     private func ready() -> Bool {
         if Session.shared.doc.tracks.isEmpty {
-            let a = NSAlert(); a.messageText = "La lista está vacía"; a.runModal(); return false
+            let a = NSAlert(); a.messageText = "The playlist is empty"; a.runModal(); return false
         }
         Player.shared.pause()
         return true
     }
 
-    /// Ventana de progreso con Cancel (ProgressStatus del original); el trabajo va en segundo plano.
+    /// Progress window with Cancel (original ProgressStatus); work runs in the background.
     private func run(_ text: String, work: @escaping ((Double) -> Bool) throws -> [URL], done: @escaping ([URL]) -> Void) {
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 380, height: 110), styleMask: [.titled], backing: .buffered, defer: false)
         panel.title = "Status"
@@ -551,13 +551,13 @@ final class ExportUI: NSObject {
                     DispatchQueue.main.async { self.bar?.doubleValue = f }
                     return !self.cancelled
                 }
-                Log.write("\(text) hecho en \(String(format: "%.1f", Date().timeIntervalSince(t0))) s → \(urls.map(\.lastPathComponent))")
+                Log.write("\(text) done in \(String(format: "%.1f", Date().timeIntervalSince(t0))) s → \(urls.map(\.lastPathComponent))")
                 DispatchQueue.main.async { panel.orderOut(nil); done(urls) }
             } catch {
                 Log.write("\(text) ERROR: \(error.localizedDescription)")
                 DispatchQueue.main.async {
                     panel.orderOut(nil)
-                    if !self.cancelled { let a = NSAlert(); a.messageText = "No se pudo terminar"; a.informativeText = error.localizedDescription; a.runModal() }
+                    if !self.cancelled { let a = NSAlert(); a.messageText = "Could not finish"; a.informativeText = error.localizedDescription; a.runModal() }
                 }
             }
         }
@@ -565,7 +565,7 @@ final class ExportUI: NSObject {
     @objc private func cancel() { cancelled = true }
 }
 
-/// Grupo de botones de opción (los NSMatrix de radio del original).
+/// Group of radio buttons (the original NSMatrix radios).
 final class NSMatrixLike: NSObject {
     let view: NSView
     private var buttons: [NSButton] = []
@@ -584,8 +584,8 @@ final class NSMatrixLike: NSObject {
     @objc private func pick(_ s: NSButton) { for b in buttons { b.state = b === s ? .on : .off } }
 }
 
-/// Paso a 16 bits con dither TPDF (±1 LSB, ruido triangular) y redondeo: el error de cuantización
-/// queda como ruido blanco a −96 dB en lugar de distorsión ligada a la señal.
+/// Convert to 16 bits with TPDF dither (±1 LSB, triangular noise) and rounding: quantization error
+/// becomes white noise at −96 dB instead of signal-correlated distortion.
 struct Dither {
     private var state: UInt64 = 0x9E37_79B9_7F4A_7C15
     private mutating func rand() -> Float {

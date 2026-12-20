@@ -1,4 +1,4 @@
-// mmn/audio.hpp — buffers de audio, lectura y escritura de ficheros.
+// mmn/audio.hpp — audio buffers, file read and write.
 #pragma once
 #include <cstddef>
 #include <span>
@@ -7,10 +7,10 @@
 
 namespace mmn {
 
-/// Audio planar en float32, a la frecuencia nativa del fichero.
+/// Planar float32 audio at the file's native sample rate.
 struct Buffer {
     int sample_rate = 0;
-    std::vector<std::vector<float>> ch;  ///< un vector por canal, todos de igual longitud
+    std::vector<std::vector<float>> ch;  ///< one vector per channel, all the same length
 
     [[nodiscard]] int channels() const noexcept { return static_cast<int>(ch.size()); }
     [[nodiscard]] std::size_t frames() const noexcept { return ch.empty() ? 0 : ch[0].size(); }
@@ -19,25 +19,25 @@ struct Buffer {
     }
 };
 
-/// Lee MP3 o WAV (PCM 16/24/32 bits o float32); en macOS también M4A/AAC/ALAC, AIFF y FLAC
-/// con el decodificador del sistema. Decide por el contenido, no por la extensión.
-/// Lanza std::runtime_error si no puede.
+/// Reads MP3 or WAV (PCM 16/24/32-bit or float32); on macOS also M4A/AAC/ALAC, AIFF, and FLAC
+/// with the system decoder. Decides by content, not by extension.
+/// Throws std::runtime_error if it cannot.
 Buffer read_audio(const std::string& path);
 
-/// Muestras que hay que sumar a la línea de tiempo de un decodificador para estar en la de
-/// MixMeister 7.8 (donde están las marcas de sus listas y sus .mxm). `system_decoder`: el de
-/// Core Audio (AVAudioFile); si no, el de read_audio, que ya decodifica en la del original (→ 0).
-/// Solo los MP3 difieren (ver audio.cpp).
+/// Samples to add to a decoder's timeline to land on MixMeister 7.8's
+/// (where its playlist marks and .mxm files sit). `system_decoder`: Core Audio
+/// (AVAudioFile); otherwise the read_audio decoder, which already decodes onto the original timeline (→ 0).
+/// Only MP3s differ (see audio.cpp).
 long mixmeister_offset_frames(const std::string& path, bool system_decoder);
 
-/// Escribe WAV PCM de 16 bits con limitación a [-1, 1].
+/// Writes 16-bit PCM WAV, clipped to [-1, 1].
 void write_wav16(const std::string& path, const Buffer& b);
 
-/// Media de los canales.
+/// Average of the channels.
 std::vector<float> to_mono(const Buffer& b);
 
-/// Remuestreo con sinc enventanado (Kaiser), fase lineal. Conserva la duración:
-/// la salida mide round(n * to / from) muestras.
+/// Windowed-sinc resampling (Kaiser), linear phase. Preserves duration:
+/// the output is round(n * to / from) samples long.
 std::vector<float> resample(std::span<const float> x, int from_rate, int to_rate);
 
 }  // namespace mmn

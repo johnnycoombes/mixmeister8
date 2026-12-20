@@ -20,14 +20,14 @@ for x in d['graph']['nodes']:
         src = (a.get('NSSource') or {}).get('className','?')
         D['actions'].append(f"{a.get('selector')}  <- {src}")
     if x['kind'] == 'outlet': D['outlets'].append(a.get('NSLabel'))
-out = ['# Inventario de interfaz (nibs de MixMeister Studio 7.8)', '', 'Generado con `rea decode-interface-builder`. Solo datos de recursos: títulos, textos, menús, selectores de acción y clases propias referenciadas.', '']
+out = ['# Interface inventory (MixMeister Studio 7.8 nibs)', '', 'Generated with `rea decode-interface-builder`. Resource data only: titles, texts, menus, action selectors, and referenced custom classes.', '']
 for p, D in docs.items():
     out.append(f"## {p.split('/')[-1] if 'MainMenu' not in p else 'MainMenu.nib/'+p.split('/')[-1]}")
-    if D['titles']: out.append('**Ventanas:** ' + ' · '.join(dict.fromkeys(D['titles'])))
-    if D['classes']: out.append('**Clases propias:** ' + ', '.join(sorted(D['classes'])))
-    if D['menus']: out.append('**Menús:** ' + ' | '.join(D['menus']))
-    if D['texts']: out.append('**Textos:** ' + ' · '.join(dict.fromkeys(D['texts'])))
-    if D['actions']: out.append('**Acciones:** ' + ', '.join(sorted(set(a.split('  <-')[0] for a in D['actions']))))
+    if D['titles']: out.append('**Windows:** ' + ' · '.join(dict.fromkeys(D['titles'])))
+    if D['classes']: out.append('**Custom classes:** ' + ', '.join(sorted(D['classes'])))
+    if D['menus']: out.append('**Menus:** ' + ' | '.join(D['menus']))
+    if D['texts']: out.append('**Texts:** ' + ' · '.join(dict.fromkeys(D['texts'])))
+    if D['actions']: out.append('**Actions:** ' + ', '.join(sorted(set(a.split('  <-')[0] for a in D['actions']))))
     if D['outlets']: out.append('**Outlets:** ' + ', '.join(sorted(set(filter(None, D['outlets'])))))
     out.append('')
 open(sys.argv[2],'w').write('\n'.join(out))

@@ -1,6 +1,6 @@
-# Dónde suena la pista 2 del --synctest (entra en 10 s, audio a 120 BPM, suena a TEMPO) frente al
-# audio original. Uso: sincronia.py render.wav TEMPO ref.wav [desfase] → desfase máximo (ms) a partir de 20 s.
-# desfase: muestras de la línea de tiempo de MixMeister frente a AVAudioFile (se descuentan).
+# Where track 2 of --synctest plays (enters at 10 s, audio at 120 BPM, plays at TEMPO) versus the
+# original audio. Usage: sincronia.py render.wav TEMPO ref.wav [offset] → max offset (ms) from 20 s onward.
+# offset: samples of the MixMeister timeline versus AVAudioFile (they are subtracted).
 import wave, sys, math
 def env(path, t, dur, hop):
     w=wave.open(path); sr=w.getframerate(); sw=w.getsampwidth(); ch=w.getnchannels(); w.setpos(max(0,int(t*sr))); raw=w.readframes(int((dur+0.9)*sr))

@@ -1,4 +1,4 @@
-// mmn/mix.hpp — transición entre dos pistas cuadrada a tiempo y a compás.
+// mmn/mix.hpp — transition between two tracks, locked to beat and bar.
 #pragma once
 #include "mmn/analysis.hpp"
 #include "mmn/audio.hpp"
@@ -7,37 +7,37 @@
 
 namespace mmn {
 
-/// Lo que el mezclador necesita de cada pista.
+/// What the mixer needs from each track.
 struct Track {
     Buffer audio;
     BeatGrid grid;
     MixWindows windows;
 };
 
-/// Analiza una pista leída de disco (ritmo + ventanas).
+/// Analyzes a track read from disk (rhythm + windows).
 Track load_track(const std::string& path);
 
 struct TransitionInfo {
-    double start_s = 0;      ///< instante de la salida donde empieza el solape
-    double length_s = 0;     ///< duración del solape
-    double total_s = 0;      ///< duración total de la mezcla
+    double start_s = 0;      ///< output instant where the overlap starts
+    double length_s = 0;     ///< overlap duration
+    double total_s = 0;      ///< total mix duration
     double bpm_from = 0, bpm_to = 0;
 };
 
-/// Una sesión: cada pista entra por su ventana de entrada mientras la anterior sale por su
-/// ventana de salida (mismas reglas que render_transition), todo sobre una sola línea de
-/// tiempo. `marks` recibe, por pista, el instante de la salida donde empieza a sonar.
+/// A session: each track enters through its entry window while the previous one leaves through its
+/// exit window (same rules as render_transition), all on a single timeline.
+/// `marks` receives, per track, the output instant where it starts sounding.
 struct SessionInfo {
-    std::vector<double> starts;          ///< por pista: inicio en la mezcla (s)
-    std::vector<TransitionInfo> joins;   ///< por transición
+    std::vector<double> starts;          ///< per track: start in the mix (s)
+    std::vector<TransitionInfo> joins;   ///< per transition
     double total_s = 0;
 };
 Buffer render_session(const std::vector<Track>& tracks, SessionInfo* info = nullptr);
 
-/// A suena a su tempo hasta el inicio de su ventana de salida. Durante `phrase` tiempos A (su
-/// ventana de salida) y B (su ventana de entrada) suenan juntas, tiempo con tiempo, con el
-/// tempo en rampa lineal de A a B y volumen cruzado a potencia constante. Después B sigue a su
-/// tempo. La salida va a la frecuencia de A (B se remuestrea si hace falta).
+/// A plays at its tempo until the start of its exit window. During `phrase` beats, A (its
+/// exit window) and B (its entry window) play together, beat for beat, with
+/// tempo on a linear ramp from A to B and constant-power crossfade. After that B continues at its
+/// tempo. The output is at A's sample rate (B is resampled if needed).
 Buffer render_transition(const Track& a, const Track& b, TransitionInfo* info = nullptr);
 
 }  // namespace mmn

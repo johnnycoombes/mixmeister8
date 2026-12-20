@@ -1,5 +1,5 @@
-// Lectura y escritura de audio. MP3 vía minimp3 (CC0); WAV con lector propio;
-// en macOS, AAC/M4A/ALAC/AIFF/FLAC vía AudioToolbox (el decodificador del sistema).
+// Audio read and write. MP3 via minimp3 (CC0); WAV with our own reader;
+// on macOS, AAC/M4A/ALAC/AIFF/FLAC via AudioToolbox (the system decoder).
 #define MINIMP3_IMPLEMENTATION
 #define MINIMP3_FLOAT_OUTPUT
 #include "minimp3_ex.h"
@@ -23,7 +23,7 @@ namespace {
 
 std::vector<std::uint8_t> slurp(const std::string& path) {
     std::ifstream f(path, std::ios::binary);
-    if (!f) throw std::runtime_error("no se puede abrir: " + path);
+    if (!f) throw std::runtime_error("cannot open: " + path);
     return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
 }
 
@@ -35,7 +35,7 @@ template <class T> T rd(const std::uint8_t* p) {
 
 Buffer decode_wav(const std::vector<std::uint8_t>& d, const std::string& path) {
     if (d.size() < 12 || std::memcmp(d.data(), "RIFF", 4) || std::memcmp(d.data() + 8, "WAVE", 4))
-        throw std::runtime_error("WAV no válido: " + path);
+        throw std::runtime_error("invalid WAV: " + path);
     int fmt = 0, chans = 0, rate = 0, bits = 0;
     const std::uint8_t* data = nullptr;
     std::size_t data_len = 0;
@@ -55,9 +55,9 @@ Buffer decode_wav(const std::vector<std::uint8_t>& d, const std::string& path) {
         }
         p += 8 + len + (len & 1);
     }
-    if (!data || chans <= 0 || rate <= 0) throw std::runtime_error("WAV sin fmt/data: " + path);
+    if (!data || chans <= 0 || rate <= 0) throw std::runtime_error("WAV missing fmt/data: " + path);
     if (!((fmt == 1 && (bits == 16 || bits == 24 || bits == 32)) || (fmt == 3 && bits == 32)))
-        throw std::runtime_error("formato WAV no soportado: " + path);
+        throw std::runtime_error("unsupported WAV format: " + path);
     const int bps = bits / 8;
     const std::size_t n = data_len / (static_cast<std::size_t>(bps) * chans);
     Buffer b;
@@ -76,9 +76,9 @@ Buffer decode_wav(const std::vector<std::uint8_t>& d, const std::string& path) {
     return b;
 }
 
-/// Cabecera de la primera trama de un MP3: si es «Xing» (VBR) o «Info» (CBR), muestras por trama
-/// y retardo del codificador según la etiqueta LAME (en muestras, ya con las 529 del decodificador,
-/// como lo cuenta minimp3; 0 si no hay etiqueta).
+/// Header of the first MP3 frame: whether it is “Xing” (VBR) or “Info” (CBR), samples per frame
+/// and encoder delay from the LAME tag (in samples, already including the decoder's 529,
+/// as minimp3 counts them; 0 if there is no tag).
 struct Mp3Head { bool xing = false, info = false; int frame_samples = 1152, delay = 0; };
 Mp3Head mp3_head(const std::uint8_t* p, std::size_t n) {
     Mp3Head h;
@@ -102,23 +102,23 @@ Mp3Head mp3_head(const std::uint8_t* p, std::size_t n) {
     return h;
 }
 
-/// MixMeister 7.8 decodifica los MP3 sin recortar nada: la trama «Info» de los CBR de LAME suena
-/// como una trama de silencio y no descuenta el retardo del codificador (sí se salta la «Xing» de
-/// los VBR). minimp3 se salta ambas y recorta el retardo. Medido en 4175 pistas de la biblioteca
-/// frente a sus .mxm (29-10-2026): con «Info» las marcas de MixMeister caían 51 ms (1152 + 1105
-/// muestras) más tarde que nuestro análisis, con «Xing» 25 ms (1105), sin cabecera 0.
-/// Muestras que hay que poner delante de lo de minimp3 para estar en la línea de tiempo del original.
-/// Además, su decodificador entrega el audio 375 muestras antes que minimp3 (−8,5 ms de mediana en
-/// los tres tipos de cabecera, n = 3607; los WAV, sin decodificador, dan 0,2 ms).
+/// MixMeister 7.8 decodes MP3s without trimming anything: the “Info” frame of LAME CBRs plays
+/// as a silent frame and the encoder delay is not subtracted (it does skip the “Xing” of
+/// VBRs). minimp3 skips both and trims the delay. Measured on 4175 library tracks
+/// against their .mxm files (29-10-2026): with “Info” MixMeister's marks fell 51 ms (1152 + 1105
+/// samples) later than our analysis, with “Xing” 25 ms (1105), with no header 0.
+/// Samples to put in front of minimp3's output to land on the original timeline.
+/// Also, its decoder delivers audio 375 samples earlier than minimp3 (−8.5 ms median across
+/// the three header types, n = 3607; WAVs, with no decoder, give 0.2 ms).
 constexpr int kMixMeisterMp3Advance = 375;
 int mixmeister_lead(const Mp3Head& h) {
     return (h.info ? h.frame_samples : 0) + ((h.info || h.xing) ? h.delay : 0) - kMixMeisterMp3Advance;
 }
-/// M4A/AAC: el original (QuickTime) entrega el audio 282 muestras antes que Core Audio hoy
-/// (−6,4 ms de mediana, n = 56).
+/// M4A/AAC: the original (QuickTime) delivers audio 282 samples earlier than Core Audio today
+/// (−6.4 ms median, n = 56).
 constexpr int kMixMeisterMp4Advance = 282;
 
-/// Pone `lead` muestras de silencio delante (o quita −lead del principio).
+/// Puts `lead` samples of silence in front (or removes −lead from the start).
 void shift_start(Buffer& b, long lead) {
     for (auto& c : b.ch) {
         if (lead > 0) c.insert(c.begin(), static_cast<std::size_t>(lead), 0.0f);
@@ -131,7 +131,7 @@ Buffer decode_mp3(const std::vector<std::uint8_t>& d, const std::string& path) {
     mp3dec_file_info_t info{};
     if (mp3dec_load_buf(&dec, d.data(), d.size(), &info, nullptr, nullptr) || !info.buffer || info.channels <= 0) {
         std::free(info.buffer);
-        throw std::runtime_error("MP3 no decodificable: " + path);
+        throw std::runtime_error("undecodable MP3: " + path);
     }
     Buffer b;
     b.sample_rate = info.hz;
@@ -156,21 +156,21 @@ double bessel_i0(double x) {
 
 
 #if defined(__APPLE__)
-/// Cualquier formato que entienda Core Audio, convertido a float32 entrelazado.
+/// Any format Core Audio understands, converted to interleaved float32.
 Buffer decode_core_audio(const std::string& path) {
     CFURLRef url = CFURLCreateFromFileSystemRepresentation(
         nullptr, reinterpret_cast<const UInt8*>(path.c_str()), static_cast<CFIndex>(path.size()), false);
-    if (!url) throw std::runtime_error("ruta no válida: " + path);
+    if (!url) throw std::runtime_error("invalid path: " + path);
     ExtAudioFileRef f = nullptr;
     const OSStatus st = ExtAudioFileOpenURL(url, &f);
     CFRelease(url);
-    if (st != noErr || !f) throw std::runtime_error("Core Audio no puede abrir: " + path);
+    if (st != noErr || !f) throw std::runtime_error("Core Audio cannot open: " + path);
     struct Closer { ExtAudioFileRef f; ~Closer() { ExtAudioFileDispose(f); } } closer{f};
 
     AudioStreamBasicDescription in{};
     UInt32 sz = sizeof in;
     if (ExtAudioFileGetProperty(f, kExtAudioFileProperty_FileDataFormat, &sz, &in) != noErr || in.mChannelsPerFrame == 0)
-        throw std::runtime_error("formato desconocido: " + path);
+        throw std::runtime_error("unknown format: " + path);
     const UInt32 ch = in.mChannelsPerFrame;
     AudioStreamBasicDescription out{};
     out.mSampleRate = in.mSampleRate;
@@ -182,7 +182,7 @@ Buffer decode_core_audio(const std::string& path) {
     out.mFramesPerPacket = 1;
     out.mBytesPerPacket = out.mBytesPerFrame;
     if (ExtAudioFileSetProperty(f, kExtAudioFileProperty_ClientDataFormat, sizeof out, &out) != noErr)
-        throw std::runtime_error("no se puede convertir a PCM: " + path);
+        throw std::runtime_error("cannot convert to PCM: " + path);
 
     Buffer b;
     b.sample_rate = static_cast<int>(std::lround(in.mSampleRate));
@@ -196,7 +196,7 @@ Buffer decode_core_audio(const std::string& path) {
         abl.mBuffers[0].mDataByteSize = static_cast<UInt32>(tmp.size() * sizeof(float));
         abl.mBuffers[0].mData = tmp.data();
         UInt32 frames = kChunk;
-        if (ExtAudioFileRead(f, &frames, &abl) != noErr) throw std::runtime_error("error al decodificar: " + path);
+        if (ExtAudioFileRead(f, &frames, &abl) != noErr) throw std::runtime_error("decode error: " + path);
         if (frames == 0) break;
         for (UInt32 c = 0; c < ch; ++c) {
             auto& dst = b.ch[c];
@@ -205,7 +205,7 @@ Buffer decode_core_audio(const std::string& path) {
             for (UInt32 i = 0; i < frames; ++i) dst[base + i] = tmp[static_cast<std::size_t>(i) * ch + c];
         }
     }
-    if (b.frames() == 0) throw std::runtime_error("sin audio: " + path);
+    if (b.frames() == 0) throw std::runtime_error("no audio: " + path);
     return b;
 }
 #endif
@@ -217,7 +217,7 @@ Buffer read_audio(const std::string& path) {
     if (d.size() >= 12 && !std::memcmp(d.data(), "RIFF", 4) && !std::memcmp(d.data() + 8, "WAVE", 4))
         return decode_wav(d, path);
 #if defined(__APPLE__)
-    // Contenedor MP4 (m4a/aac/alac): 'ftyp' en el byte 4. AIFF: 'FORM'. FLAC: 'fLaC'.
+    // MP4 container (m4a/aac/alac): 'ftyp' at byte 4. AIFF: 'FORM'. FLAC: 'fLaC'.
     const bool mp4 = d.size() >= 8 && !std::memcmp(d.data() + 4, "ftyp", 4);
     const bool other = d.size() >= 4 && (!std::memcmp(d.data(), "FORM", 4) || !std::memcmp(d.data(), "fLaC", 4));
     if (mp4) { auto b = decode_core_audio(path); shift_start(b, -kMixMeisterMp4Advance); return b; }
@@ -232,21 +232,21 @@ long mixmeister_offset_frames(const std::string& path, bool system_decoder) {
     std::vector<std::uint8_t> d(1 << 20);
     f.read(reinterpret_cast<char*>(d.data()), static_cast<std::streamsize>(d.size()));
     d.resize(static_cast<std::size_t>(f.gcount()));
-    if (!system_decoder) return 0;            // read_audio ya decodifica en la línea del original
+    if (!system_decoder) return 0;            // read_audio already decodes onto the original timeline
     if (d.size() >= 12 && !std::memcmp(d.data(), "RIFF", 4)) return 0;
     if (d.size() >= 8 && !std::memcmp(d.data() + 4, "ftyp", 4)) return -kMixMeisterMp4Advance;
     if (d.size() >= 4 && (!std::memcmp(d.data(), "FORM", 4) || !std::memcmp(d.data(), "fLaC", 4))) return 0;
     const Mp3Head h = mp3_head(d.data(), d.size());
-    // Core Audio (AVAudioFile) recorta como minimp3 con Xing/Info y LAME, y sin etiqueta descuenta
-    // además las 529 muestras del decodificador (medido: mismo primer tiempo en los dos primeros
-    // casos, 12 ms antes sin etiqueta).
+    // Core Audio (AVAudioFile) trims like minimp3 with Xing/Info and LAME, and with no tag it also
+    // subtracts the decoder's 529 samples (measured: same first beat in the first two
+    // cases, 12 ms earlier with no tag).
     const bool lame = (h.info || h.xing) && h.delay > 0;
     return lame ? mixmeister_lead(h) : (h.info ? h.frame_samples : 0) + 529 - kMixMeisterMp3Advance;
 }
 
 void write_wav16(const std::string& path, const Buffer& b) {
     std::ofstream f(path, std::ios::binary);
-    if (!f) throw std::runtime_error("no se puede escribir: " + path);
+    if (!f) throw std::runtime_error("cannot write: " + path);
     const std::uint32_t n = static_cast<std::uint32_t>(b.frames()), c = b.channels();
     const std::uint32_t data = n * c * 2, rate = b.sample_rate;
     auto u32 = [&](std::uint32_t v) { f.write(reinterpret_cast<const char*>(&v), 4); };
@@ -272,14 +272,14 @@ std::vector<float> to_mono(const Buffer& b) {
 }
 
 std::vector<float> resample(std::span<const float> x, int from, int to) {
-    if (from <= 0 || to <= 0) throw std::invalid_argument("frecuencia no válida");
+    if (from <= 0 || to <= 0) throw std::invalid_argument("invalid sample rate");
     if (from == to) return {x.begin(), x.end()};
     const double ratio = static_cast<double>(to) / from;
     const std::size_t n_out = static_cast<std::size_t>(std::llround(x.size() * ratio));
-    const double cutoff = std::min(1.0, ratio) * 0.95;  // fracción de Nyquist de entrada
+    const double cutoff = std::min(1.0, ratio) * 0.95;  // fraction of input Nyquist
     const int half = static_cast<int>(std::ceil(24 / cutoff));
     const double beta = 8.6, i0b = bessel_i0(beta);
-    // Núcleo tabulado a 1/1024 de muestra, interpolado linealmente: error < 1e-6.
+    // Kernel tabulated at 1/1024 of a sample, linearly interpolated: error < 1e-6.
     constexpr int kOver = 1024;
     std::vector<double> table(static_cast<std::size_t>(half) * kOver + 2, 0.0);
     for (std::size_t i = 0; i < table.size(); ++i) {

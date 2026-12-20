@@ -3,19 +3,19 @@ import AudioToolbox
 import CoreAudioKit
 import MMNEngine
 
-/// Efectos de MixMeister 8.
+/// MixMeister 8 effects.
 ///
-/// El original trae 7 efectos AIR con licencia (Delay, Distortion, Filter Gate, Flanger, Fuzz-Wah,
-/// Non-Lin Reverb, Phaser) y usaba también efectos NewBlue e iZotope; no se pueden incluir. En su
-/// lugar MixMeister 8 trae efectos propios con los mismos nombres de función (con los Audio Units
-/// de macOS o con el DSP del motor) y, como el original con los VST, admite cualquier Audio Unit
-/// de efectos instalado en el Mac.
+/// The original shipped 7 licensed AIR effects (Delay, Distortion, Filter Gate, Flanger, Fuzz-Wah,
+/// Non-Lin Reverb, Phaser) and also used NewBlue and iZotope effects; they cannot be included. In their
+/// place MixMeister 8 ships its own effects with the same function names (with macOS Audio Units
+/// or the engine DSP) and, like the original with VSTs, accepts any effect Audio Unit
+/// installed on the Mac.
 ///
-/// En la lista (EFXT): `plugin_id` = código de 4 letras del efecto; `slot` = número de instancia
-/// (único en la lista, lo usan los marcadores de automatización); `flags` bit 0 = desactivado
-/// (Enable/Bypass); `params` = valores normalizados 0..1. Marcadores de automatización
-/// (TRKM 0x08000000): flag = slot << 12 | parámetro (0xFFF = Enable/Bypass), valor 0..1.
-/// Los efectos del original se conservan intactos en la lista y suenan con su equivalente propio.
+/// In the playlist (EFXT): `plugin_id` = 4-letter effect code; `slot` = instance number
+/// (unique in the playlist, used by automation markers); `flags` bit 0 = disabled
+/// (Enable/Bypass); `params` = normalized values 0..1. Automation markers
+/// (TRKM 0x08000000): flag = slot << 12 | parameter (0xFFF = Enable/Bypass), value 0..1.
+/// Original effects are kept intact in the playlist and play through their own equivalent.
 
 func fourCC(_ s: String) -> UInt32 { s.utf8.prefix(4).reduce(0) { $0 << 8 | UInt32($1) } }
 func fourCCString(_ v: UInt32) -> String {
@@ -29,7 +29,7 @@ struct FxParam {
     var unit = ""
     var log = false
     var decimals = 1
-    var steps: [String]? = nil          // parámetros por pasos (p. ej. tipo de filtro)
+    var steps: [String]? = nil          // stepped parameters (e.g. filter type)
 
     func value(_ n: Double) -> Double {
         let x = Swift.min(1, Swift.max(0, n))
@@ -92,11 +92,11 @@ enum FxCatalog {
         FxParam(name: name, address: a, min: min, max: 100, def: def, unit: "%", decimals: 0)
     }
     private static func norm(_ name: String, _ i: Int, unit: String = "%", lo: Double = 0, hi: Double = 100, log: Bool = false, decimals: Int = 0, steps: [String]? = nil) -> FxParam {
-        // Parámetro del DSP propio: llega normalizado; min/max solo sirven para mostrarlo.
+        // Own DSP parameter: arrives normalized; min/max are only for display.
         FxParam(name: name, address: AUParameterAddress(i), min: lo, max: hi, def: lo, unit: unit, log: log, decimals: decimals, steps: steps)
     }
 
-    /// Efectos propios. Los siete primeros, en el orden de la lista del original.
+    /// Built-in effects. The first seven, in the original list order.
     static let builtIn: [FxType] = {
         var list: [FxType] = [
             FxType("MM8 Distortion", code: "M8ds", host: .apple(apple(kAudioUnitSubType_Distortion), fixed: [(0, 0.1), (2, 0), (13, 0), (6, 1)]), params: [
@@ -187,7 +187,7 @@ enum FxCatalog {
                 FxParam(name: "Resonance", address: 1, min: -20, max: 40, def: 0, unit: "dB"),
             ]),
         ]
-        // Valores por defecto del DSP propio (los define el motor).
+        // Own DSP default values (defined by the engine).
         for t in list {
             guard case let .dsp(k) = t.host else { continue }
             t.params = t.params.enumerated().map { i, p in
@@ -198,7 +198,7 @@ enum FxCatalog {
         return list
     }()
 
-    /// Audio Units de efectos instalados (como los VST de otros fabricantes en el original).
+    /// Installed effect Audio Units (like third-party VSTs in the original).
     static let installed: [FxType] = {
         let any = AudioComponentDescription(componentType: kAudioUnitType_Effect, componentSubType: 0, componentManufacturer: 0, componentFlags: 0, componentFlagsMask: 0)
         return AVAudioUnitComponentManager.shared().components(matching: any)
@@ -209,7 +209,7 @@ enum FxCatalog {
 
     static var all: [FxType] { builtIn + installed }
 
-    /// Equivalente propio de un efecto del original (por nombre).
+    /// Own equivalent of an original effect (by name).
     static let substitutes: [(String, String)] = [
         ("Non-Lin", "MM8 Non-Lin Reverb"), ("Distortion", "MM8 Distortion"), ("Delay", "MM8 Delay"), ("Echo", "MM8 Delay"),
         ("Fuzz", "MM8 Fuzz-Wah"), ("Wah", "MM8 Fuzz-Wah"), ("Flanger", "MM8 Flanger"), ("Chorus", "MM8 Flanger"),
@@ -220,8 +220,8 @@ enum FxCatalog {
     ]
 
     struct Resolved {
-        let type: FxType?           // con qué suena
-        let native: Bool            // el efecto ES ese tipo (sus parámetros son los del tipo)
+        let type: FxType?           // what it plays through
+        let native: Bool            // the effect IS that type (its parameters are the type’s)
     }
     static func resolve(_ e: PLEffect) -> Resolved {
         if let t = builtIn.first(where: { $0.code == e.plugin_id }) { return Resolved(type: t, native: true) }
@@ -241,7 +241,7 @@ enum FxCatalog {
         }
     }
 
-    /// Un efecto nuevo (como al soltarlo en una pista): instancia siguiente a las que hay en la lista.
+    /// A new effect (as when dropped on a track): the next instance after those in the playlist.
     static func newEffect(_ t: FxType, doc: PLDocument) -> PLEffect {
         let used = doc.master_effects.map(\.slot) + doc.tracks.flatMap { $0.effects.map(\.slot) }
         if t.isInstalled, t.params.isEmpty, let n = FxHost.makeNode(t) { FxHost.loadParams(t, from: n) }
@@ -250,11 +250,11 @@ enum FxCatalog {
     }
 }
 
-/// Crea y ajusta los nodos de efecto.
+/// Creates and configures effect nodes.
 enum FxHost {
     static func makeNode(_ t: FxType) -> AVAudioUnitEffect? {
         var d = t.description
-        guard AudioComponentFindNext(nil, &d) != nil else { Log.write("efecto \(t.name): no está instalado"); return nil }
+        guard AudioComponentFindNext(nil, &d) != nil else { Log.write("effect \(t.name): not installed"); return nil }
         let n = AVAudioUnitEffect(audioComponentDescription: t.description)
         if t.isInstalled, t.params.isEmpty { loadParams(t, from: n) }
         if case let .apple(_, fixed) = t.host {
@@ -263,7 +263,7 @@ enum FxHost {
         return n
     }
 
-    /// Parámetros de un Audio Unit instalado (los 64 primeros que se pueden escribir).
+    /// Parameters of an installed Audio Unit (the first 64 that can be written).
     static func loadParams(_ t: FxType, from n: AVAudioUnitEffect) {
         guard let tree = n.auAudioUnit.parameterTree else { return }
         t.params = tree.allParameters.filter { $0.flags.contains(.flag_IsWritable) }.prefix(64).map { p in
@@ -272,10 +272,10 @@ enum FxHost {
         }
     }
 
-    /// Pone en el nodo los valores (normalizados) de la lista.
+    /// Applies the playlist’s (normalized) values to the node.
     static func apply(_ e: PLEffect, _ r: FxCatalog.Resolved, to n: AVAudioUnitEffect) {
         n.bypass = e.flags & 1 != 0
-        // Un AIR del original: sus parámetros principales, llevados a los del equivalente propio.
+        // An original AIR: its main parameters, mapped onto the own equivalent.
         if !r.native, let t = r.type, let m = AirEffects.map(e) {
             for (air, (k, conv)) in m where k < t.params.count { set(t, t.params[k], conv(AirEffects.value(e, air)), on: n) }
             return
@@ -307,14 +307,14 @@ enum FxHost {
     }
 }
 
-/// Audio Unit propio (en el proceso) que ejecuta los efectos del motor (mmn_fx_*).
+/// In-process Audio Unit that runs the engine effects (mmn_fx_*).
 final class MM8FxUnit: AUAudioUnit {
     final class RenderState {
         var fx: OpaquePointer?; var scratch: AVAudioPCMBuffer?
-        /// Bypass (Enable/Bypass del rack y sus marcadores): se pasa el audio seco, con un fundido de
-        /// ~10 ms entre seco y procesado para que encender o apagar el efecto no haga clic.
+        /// Bypass (rack Enable/Bypass and its markers): dry audio is passed through, with a
+        /// ~10 ms fade between dry and processed so turning the effect on or off does not click.
         var bypass = false
-        var mix: Float = 1                 // 0 = seco, 1 = procesado (lo que suena ahora)
+        var mix: Float = 1                 // 0 = dry, 1 = processed (what is playing now)
         var dry: AVAudioPCMBuffer?
     }
     override var shouldBypassEffect: Bool {
@@ -401,14 +401,14 @@ final class MM8FxUnit: AUAudioUnit {
             guard let fx = st.fx, abl.count > 0, let l = abl[0].mData?.assumingMemoryBound(to: Float.self) else { return noErr }
             let r = abl.count > 1 ? abl[1].mData?.assumingMemoryBound(to: Float.self) : nil
             let target: Float = st.bypass ? 0 : 1
-            if target == 0 && st.mix == 0 { return noErr }                 // apagado: seco, sin gastar CPU
+            if target == 0 && st.mix == 0 { return noErr }                 // off: dry, no CPU spent
             if target == 1 && st.mix == 1 { mmn_fx_process(fx, l, r, Int32(frames)); return noErr }
-            // Transición: se guarda el seco, se procesa y se funde (10 ms).
+            // Transition: dry is saved, processed, and faded (10 ms).
             guard let dry = st.dry?.floatChannelData, Int(frames) <= Int(st.dry!.frameCapacity) else {
                 st.mix = target; if target == 1 { mmn_fx_process(fx, l, r, Int32(frames)) }; return noErr
             }
             let n = Int(frames)
-            if st.mix == 0 { mmn_fx_reset(fx) }                              // entra limpio, sin restos de antes
+            if st.mix == 0 { mmn_fx_reset(fx) }                              // enters clean, with no leftover from before
             dry[0].update(from: l, count: n)
             if let r { dry[1].update(from: r, count: n) }
             mmn_fx_process(fx, l, r, Int32(frames))
@@ -425,8 +425,8 @@ final class MM8FxUnit: AUAudioUnit {
     }
 }
 
-/// Nodos de efecto en directo, uno por instancia de la lista (se reutilizan entre reproducciones,
-/// y el panel de control actúa sobre ellos).
+/// Live effect nodes, one per playlist instance (reused between playbacks,
+/// and the control panel acts on them).
 final class FxPool {
     static let shared = FxPool()
     private var nodes: [UInt32: (code: UInt32, node: AVAudioUnitEffect)] = [:]
@@ -441,13 +441,13 @@ final class FxPool {
     func reset() { nodes.removeAll() }
 }
 
-/// Efectos AIR del original (AIR Music Technology; con licencia: MixMeister 8 no los incluye y suenan
-/// con su equivalente propio). Guardan sus parámetros en un bloque «ACVS»: nombre en +8, +72 u32 = 1,
-/// +76 u32 = número de parámetros y, desde +80, los parámetros normalizados (f32 0..1) en el orden del
-/// rack del original (por columnas) y de su desplegable de parámetros. Comprobado el 29-10-2026: AIR
-/// Phaser Rate 1,00 → 3,39 Hz cambia el primer valor 0,500 → 0,765 (escala 0,1–10 Hz logarítmica).
+/// Original AIR effects (AIR Music Technology; licensed: MixMeister 8 does not include them and they play
+/// through their own equivalent). They store parameters in an “ACVS” block: name at +8, +72 u32 = 1,
+/// +76 u32 = parameter count and, from +80, normalized parameters (f32 0..1) in the original
+/// rack order (by columns) and its parameter popup. Checked 29-10-2026: AIR
+/// Phaser Rate 1.00 → 3.39 Hz changes the first value 0.500 → 0.765 (0.1–10 Hz logarithmic scale).
 enum AirEffects {
-    /// Floats de cabecera antes del primer parámetro (80 bytes).
+    /// Header floats before the first parameter (80 bytes).
     static let offset = 20
     static let names: [String: [String]] = [
         "AIR Distortion": ["Mode", "Pre-Shape", "Drive", "Threshold", "Edge", "High Cut", "Output", "Stereo", "Mix"],
@@ -460,16 +460,16 @@ enum AirEffects {
                             "Env Mod", "LFO Mod", "LFO Wave", "Mix"],
         "AIR Phaser": ["Rate", "Depth", "Feedback", "Offset", "Offset Type", "Model", "Mix"],
     ]
-    /// Nombres de los parámetros si `e` es un AIR con su bloque completo.
+    /// Parameter names if `e` is an AIR with its full block.
     static func paramNames(_ e: PLEffect) -> [String]? {
         guard let n = names[e.name] ?? names.first(where: { e.name.hasPrefix($0.key) })?.value,
               e.params.count >= offset + n.count else { return nil }
-        // +76: número de parámetros (comprobación; si no cuadra, no se interpreta el bloque).
+        // +76: parameter count (check; if it does not match, the block is not interpreted).
         if Float(e.params[offset - 1]).bitPattern != UInt32(n.count) { return nil }
         return n
     }
     static func value(_ e: PLEffect, _ i: Int) -> Double { offset + i < e.params.count ? e.params[offset + i] : 0.5 }
-    /// Cómo se lee el valor en el rack: en unidades donde la escala está medida; si no, en %.
+    /// How the value is shown in the rack: in units where the scale is measured; otherwise in %.
     static func text(_ e: PLEffect, _ i: Int) -> (Double) -> String {
         if e.name.hasPrefix("AIR Phaser"), i == 0 { return { String(format: "%.2f Hz", logHz($0, 0.1, 10)) } }
         return { String(format: "%.0f %%", $0 * 100) }
@@ -478,9 +478,9 @@ enum AirEffects {
     private static func logHz(_ v: Double, _ lo: Double, _ hi: Double) -> Double { lo * pow(hi / lo, v) }
     private static func toLogNorm(_ hz: Double, _ lo: Double, _ hi: Double) -> Double { max(0, min(1, log(hz / lo) / log(hi / lo))) }
     private static let same: (Double) -> Double = { $0 }
-    private static let bipolar: (Double) -> Double = { 0.5 + 0.5 * $0 }     // 0..100 % → −x..+x (0 en medio)
-    /// Parámetro del AIR → parámetro de su equivalente propio (índices en FxType.params, valor normalizado).
-    /// Phaser Rate convierte la escala medida; el resto es aproximado (misma posición del mando).
+    private static let bipolar: (Double) -> Double = { 0.5 + 0.5 * $0 }     // 0..100 % → −x..+x (0 in the middle)
+    /// AIR parameter → parameter of its own equivalent (indexes in FxType.params, normalized value).
+    /// Phaser Rate converts the measured scale; the rest is approximate (same knob position).
     static let toSubstitute: [String: [Int: (Int, (Double) -> Double)]] = [
         "AIR Flanger": [0: (0, same), 1: (1, same), 2: (2, bipolar), 4: (3, same)],
         "AIR Phaser": [0: (0, { toLogNorm(logHz($0, 0.1, 10), 0.03, 6) }), 1: (1, same), 2: (2, same), 6: (4, same)],

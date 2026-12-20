@@ -19,14 +19,14 @@ add_library(mmn
   src/formats/mmp.cpp)
 target_include_directories(mmn PUBLIC include PRIVATE third_party/minimp3)
 if(APPLE)
-  # AAC/M4A y demás formatos del sistema vía Core Audio
+  # AAC/M4A and other system formats via Core Audio
   target_link_libraries(mmn PRIVATE "-framework AudioToolbox" "-framework CoreFoundation" "-framework Accelerate")
 endif()
 if(MSVC)
   target_compile_options(mmn PRIVATE /W4)
 else()
   target_compile_options(mmn PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wno-sign-conversion)
-  # minimp3 es de terceros: sin avisos de conversión en su cabecera
+  # minimp3 is third-party: no conversion warnings on its header
   set_source_files_properties(src/audio/audio.cpp PROPERTIES COMPILE_OPTIONS "-Wno-conversion;-Wno-pedantic")
 endif()
 
@@ -40,7 +40,7 @@ target_include_directories(mmn_tests PRIVATE third_party/doctest)
 target_link_libraries(mmn_tests PRIVATE mmn)
 add_test(NAME mmn_tests COMMAND mmn_tests)
 
-# API en C para la app (y la comprobación de ida y vuelta por JSON contra listas reales)
+# C API for the app (and the JSON round-trip check against real playlists)
 add_library(mmn_c capi/mmn_c.cpp capi/mmn_fx.cpp capi/mmn_loud.cpp)
 target_include_directories(mmn_c PUBLIC capi/include)
 target_link_libraries(mmn_c PUBLIC mmn)

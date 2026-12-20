@@ -1,4 +1,4 @@
-// Cambio de tempo: reconstrucción, tono, duración, tempo resultante y anclaje sin deriva.
+// Tempo change: reconstruction, pitch, duration, resulting tempo, and drift-free anchoring.
 #include "doctest.h"
 #include "mmn/analysis.hpp"
 #include "mmn/dsp.hpp"
@@ -20,7 +20,7 @@ Buffer tone(double f, double seconds, int sr) {
     return b;
 }
 
-/// Frecuencia dominante por FFT con interpolación parabólica.
+/// Dominant frequency by FFT with parabolic interpolation.
 double peak_hz(const std::vector<float>& x, int sr) {
     const std::size_t n = 1 << 16;
     std::vector<float> seg(n, 0.0f);
@@ -55,7 +55,7 @@ Buffer clicks(double bpm, double seconds, int sr) {
 
 }  // namespace
 
-TEST_CASE("A velocidad 1 la salida es la entrada") {
+TEST_CASE("At speed 1 the output is the input") {
     const int sr = 44100;
     const Buffer in = tone(440, 3, sr);
     const Buffer out = stretch_constant(in, 1.0);
@@ -65,44 +65,44 @@ TEST_CASE("A velocidad 1 la salida es la entrada") {
     CHECK(err < 1e-5);
 }
 
-TEST_CASE("El tono no cambia al cambiar el tempo") {
+TEST_CASE("Pitch does not change when tempo changes") {
     const int sr = 44100;
     const Buffer in = tone(440, 6, sr);
     for (double speed : {0.92, 1.05, 1.12}) {
         const Buffer out = stretch_constant(in, speed);
         const double f = peak_hz(out.ch[0], sr);
-        INFO("velocidad " << speed << " -> " << f << " Hz");
+        INFO("speed " << speed << " -> " << f << " Hz");
         CHECK(std::abs(f - 440) < 1.0);
         CHECK(std::abs(static_cast<double>(out.frames()) - in.frames() / speed) < 2);
     }
 }
 
-TEST_CASE("El tempo resultante es el pedido") {
+TEST_CASE("The resulting tempo is the requested one") {
     const int sr = 44100;
     const Buffer in = clicks(125, 40, sr);
     const double target = 130;
     const Buffer out = stretch_constant(in, target / 125);
     const auto a = analyze_rhythm(to_mono(out), sr);
-    INFO("medido " << a.grid.bpm);
+    INFO("measured " << a.grid.bpm);
     CHECK(std::abs(a.grid.bpm - target) < 0.05);
 }
 
-TEST_CASE("Sigue el mapa sin acumular deriva") {
+TEST_CASE("Follows the map without accumulating drift") {
     const int sr = 44100;
     const Buffer in = clicks(120, 30, sr);
-    // Rampa: de velocidad 1 a 1,1 en 20 s. El golpe del original en t0 debe salir donde el mapa
-    // inverso lo pone, con error menor que la tolerancia de búsqueda.
-    auto map = [](double t) { return t + 0.05 * t * t / 20.0; };  // velocidad 1 + 0,1·t/20
+    // Ramp: from speed 1 to 1.1 in 20 s. The original hit at t0 must come out where the inverse
+    // map puts it, with error smaller than the search tolerance.
+    auto map = [](double t) { return t + 0.05 * t * t / 20.0; };  // speed 1 + 0.1·t/20
     const Buffer out = stretch(in, map, 20.0);
     const auto env = onset_envelope(to_mono(out), sr);
-    // Para cada golpe original en t0 (0,1 + k·0,5), su salida esperada es la raíz de map(t)=t0.
+    // For each original hit at t0 (0.1 + k·0.5), its expected output is the root of map(t)=t0.
     int checked = 0, ok = 0;
     for (double t0 = 0.6; t0 < 20; t0 += 0.5) {
         double lo = 0, hi = 20;
         for (int it = 0; it < 60; ++it) (map(0.5 * (lo + hi)) < t0 ? lo : hi) = 0.5 * (lo + hi);
         const double t_exp = 0.5 * (lo + hi);
         if (t_exp > 19.5) break;
-        // pico de la envolvente en ±40 ms
+        // envelope peak within ±40 ms
         double best = -1, tb = 0;
         for (std::size_t i = 0; i < env.full.size(); ++i) {
             const double t = env.time(i);
@@ -111,6 +111,6 @@ TEST_CASE("Sigue el mapa sin acumular deriva") {
         ++checked;
         if (std::abs(tb - t_exp) < 0.015) ++ok;
     }
-    INFO(ok << " de " << checked);
+    INFO(ok << " of " << checked);
     CHECK(ok >= checked - 1);
 }

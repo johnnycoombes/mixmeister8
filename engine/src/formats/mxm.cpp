@@ -9,13 +9,13 @@ namespace mmn {
 namespace {
 
 template <class T> T rd(const std::vector<std::uint8_t>& d, std::size_t p) {
-    if (p + sizeof(T) > d.size()) throw std::out_of_range("mxm: lectura fuera del bloque");
+    if (p + sizeof(T) > d.size()) throw std::out_of_range("mxm: read past end of chunk");
     T v;
     std::memcpy(&v, d.data() + p, sizeof v);
     return v;
 }
 
-/// Intenta leer 4 arrays [contador][contador × u64] con contadores de `w` bytes.
+/// Tries to read 4 arrays [count][count × u64] with counters of `w` bytes.
 bool parse_arrays(const std::vector<std::uint8_t>& d, std::size_t p, int w, std::uint64_t limit,
                   std::vector<std::vector<std::uint64_t>>& out) {
     out.clear();
@@ -39,10 +39,10 @@ bool parse_arrays(const std::vector<std::uint8_t>& d, std::size_t p, int w, std:
 
 Mxm read_mxm(const std::string& path) {
     std::ifstream f(path, std::ios::binary);
-    if (!f) throw std::runtime_error("no se puede abrir: " + path);
+    if (!f) throw std::runtime_error("cannot open: " + path);
     const std::vector<std::uint8_t> d{std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
     if (d.size() < 12 || std::memcmp(d.data(), "RIFF", 4) || std::memcmp(d.data() + 8, "MXM6", 4))
-        throw std::runtime_error("no es un .mxm (RIFF/MXM6): " + path);
+        throw std::runtime_error("not an .mxm (RIFF/MXM6): " + path);
     Mxm m;
     for (std::size_t p = 12; p + 8 <= d.size();) {
         const std::string id(reinterpret_cast<const char*>(&d[p]), 4);

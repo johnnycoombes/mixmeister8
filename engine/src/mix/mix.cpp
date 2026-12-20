@@ -18,8 +18,8 @@ Track load_track(const std::string& path) {
 
 namespace {
 
-/// Rampa de tempo lineal en tiempos: T(β) = Ta + (Tb - Ta)·β/L. Tiempo transcurrido hasta β y
-/// su inversa, en forma cerrada (∫ 60/T dβ = 60·L/ΔT · ln(T/Ta)).
+/// Linear tempo ramp in beats: T(β) = Ta + (Tb - Ta)·β/L. Elapsed time up to β and
+/// its inverse, in closed form (∫ 60/T dβ = 60·L/ΔT · ln(T/Ta)).
 struct Ramp {
     double ta, tb, beats;
     [[nodiscard]] double seconds_at(double beta) const {
@@ -54,9 +54,9 @@ Buffer to_channels(Buffer b, int n) {
     return m;
 }
 
-/// Limitador con anticipación: ganancia = mín(1, techo/|x|) sobre una ventana de `look`
-/// muestras por delante (ataque instantáneo y sin sobrepasar), recuperación exponencial de
-/// ~100 ms. Solo actúa donde hace falta: el resto de la mezcla conserva su volumen.
+/// Lookahead limiter: gain = min(1, ceiling/|x|) over a window of `look`
+/// samples ahead (instant attack and no overshoot), exponential recovery of
+/// ~100 ms. It only acts where needed: the rest of the mix keeps its volume.
 void limit(Buffer& b, double ceiling = 0.98) {
     const std::size_t n = b.frames();
     if (n == 0) return;
@@ -67,7 +67,7 @@ void limit(Buffer& b, double ceiling = 0.98) {
         for (const auto& c : b.ch) pk = std::max(pk, static_cast<double>(std::abs(c[i])));
         if (pk > ceiling) need[i] = ceiling / pk;
     }
-    // mínimo en [i, i+look]: cola monótona
+    // minimum in [i, i+look]: monotonic queue
     std::vector<double> g(n);
     std::vector<std::size_t> dq;
     std::size_t head = 0;
@@ -101,8 +101,8 @@ Buffer render_session(const std::vector<Track>& tracks, SessionInfo* info) {
     std::vector<Buffer> audio;
     for (const auto& t : tracks) audio.push_back(to_channels(to_rate(t.audio, sr), nch));
 
-    // Línea de tiempo. Para la pista i: entra en m[i-1] (salvo la primera, que empieza en 0),
-    // y la transición i→i+1 empieza en m[i] y dura tov[i].
+    // Timeline. For track i: it enters at m[i-1] (except the first, which starts at 0),
+    // and transition i→i+1 starts at m[i] and lasts tov[i].
     std::vector<Ramp> ramp;
     std::vector<double> m(n, 0.0), tov(n, 0.0), start(n, 0.0);
     for (std::size_t i = 0; i + 1 < n; ++i)
@@ -110,14 +110,14 @@ Buffer render_session(const std::vector<Track>& tracks, SessionInfo* info) {
             tov[i] = ramp.back().seconds_at(tracks[i].windows.phrase);
     auto entry_t = [&](std::size_t i) { return tracks[i].grid.beat_time(tracks[i].windows.entry_beat); };
     auto exit_t = [&](std::size_t i) { return tracks[i].grid.beat_time(tracks[i].windows.exit_beat); };
-    auto after_t = [&](std::size_t i) {  // donde la pista i sigue sola tras su entrada
+    auto after_t = [&](std::size_t i) {  // where track i continues alone after its entry
         return entry_t(i) + tracks[i - 1].windows.phrase * tracks[i].grid.period();
     };
     for (std::size_t i = 0; i < n; ++i) {
         if (i == 0) start[i] = 0, m[i] = exit_t(0);
         else start[i] = m[i - 1], m[i] = m[i - 1] + tov[i - 1] + std::max(0.0, exit_t(i) - after_t(i));
     }
-    // Fin de la mezcla: la última pista suena sola desde que termina su entrada hasta su final.
+    // End of the mix: the last track plays alone from the end of its entry until its end.
     const double total = n == 1 ? audio[0].seconds()
                                 : m[n - 2] + tov[n - 2] + std::max(0.0, audio[n - 1].seconds() - after_t(n - 1));
 
@@ -130,7 +130,7 @@ Buffer render_session(const std::vector<Track>& tracks, SessionInfo* info) {
         const double p = t.grid.period();
         const double s0 = start[i];
         const double e0 = (i + 1 < n) ? m[i] + tov[i] : total;
-        // mapa local: u = tiempo de mezcla - s0 → tiempo de la pista
+        // local map: u = mix time - s0 → track time
         const TimeMap map = [&, i, p](double u) {
             const double tm = s0 + u;
             if (i > 0 && tm < start[i] + tov[i - 1]) return entry_t(i) + ramp[i - 1].beat_at(tm - start[i]) * p;
@@ -152,7 +152,7 @@ Buffer render_session(const std::vector<Track>& tracks, SessionInfo* info) {
                 out.ch[c][off + j] += static_cast<float>(g) * st.ch[c][j];
             }
     }
-    limit(out);  // en los solapes los temas van en fase: sin esto, satura
+    limit(out);  // in the overlaps the tracks are in phase: without this, it clips
     if (info) {
         info->starts = start;
         info->joins.clear();

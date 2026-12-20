@@ -1,4 +1,4 @@
-// Ida y vuelta por la API en C: abrir → JSON → reconstruir desde el JSON → guardar = original.
+// Round-trip through the C API: open → JSON → rebuild from the JSON → save = original.
 #include "mmn_c.h"
 #include "mmn/mmp.hpp"
 #include <cstdio>
@@ -12,9 +12,9 @@ int main(int argc, char** argv) {
         mmn_playlist* q = mmn_playlist_open(argv[i], nullptr);
         if (mmn_playlist_set_json(q, js.c_str(), &err)) { std::printf("JSON %s %s\n", argv[i], err); ++bad; continue; }
         mmn_playlist_save(q, "/tmp/capi_check.mmp", nullptr);
-        if (mmn::read_file(argv[i]) == mmn::read_file("/tmp/capi_check.mmp")) ++ok; else { std::printf("DIFIERE %s\n", argv[i]); ++bad; }
+        if (mmn::read_file(argv[i]) == mmn::read_file("/tmp/capi_check.mmp")) ++ok; else { std::printf("DIFFERS %s\n", argv[i]); ++bad; }
         mmn_playlist_free(p); mmn_playlist_free(q);
     }
-    std::printf("idénticas %d de %d\n", ok, ok + bad);
+    std::printf("identical %d of %d\n", ok, ok + bad);
     return bad != 0;
 }

@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Ajusta los pesos de bar_score() a partir de `mmn bardiag` sobre una biblioteca.
+"""Fit the bar_score() weights from `mmn bardiag` over a library.
 
-Entrada: TSV, una línea por pista:  nombre  posición_MixMeister(0-3)  4 × 8 rasgos
-Modelo: puntuación por posición s_j = w·f_j; se elige argmax_j. Ajuste por softmax
-(entropía cruzada) con regularización L2; acierto medido en validación cruzada.
+Input: TSV, one line per track:  name  MixMeister_position(0-3)  4 × 8 features
+Model: score per position s_j = w·f_j; argmax_j is chosen. Fit by softmax
+(cross-entropy) with L2 regularization; accuracy measured by cross-validation.
 
-Uso: python3 tools/ajustar_compas.py compas-rasgos.tsv
-Requiere numpy.
+Usage: python3 tools/ajustar_compas.py compas-rasgos.tsv
+Requires numpy.
 """
 import csv
 import sys
 
 import numpy as np
 
-NAMES = ["ataque sub", "ataque graves", "ataque medios", "ataque agudos",
-         "cambio armónico", "novedad compás", "salto nivel", "primer tiempo"]
+NAMES = ["sub attack", "bass attack", "mid attack", "treble attack",
+         "harmonic change", "bar novelty", "level jump", "first beat"]
 
 
 def load(path):
@@ -49,19 +49,19 @@ def acc(X, y, w):
 
 def main(path):
     names, y, X = load(path)
-    print(f"pistas: {len(y)}")
-    print(f"convención actual (primer tiempo que suena): {np.mean(np.argmax(X[:, :, 7], 1) == y):.3f}")
+    print(f"tracks: {len(y)}")
+    print(f"current convention (first sounding beat): {np.mean(np.argmax(X[:, :, 7], 1) == y):.3f}")
     idx = np.random.default_rng(0).permutation(len(y))
-    for subset, label in [(list(range(8)), "todos los rasgos"), (list(range(7)), "sin 'primer tiempo'")]:
+    for subset, label in [(list(range(8)), "all features"), (list(range(7)), "without 'first beat'")]:
         a = []
         for k in range(10):
             te = idx[k::10]
             tr = np.setdiff1d(idx, te)
             w = fit(X[tr][:, :, subset], y[tr])
             a.append(acc(X[te][:, :, subset], y[te], w))
-        print(f"{label}: validación cruzada 10 partes {np.mean(a):.3f} ± {np.std(a):.3f}")
-    # La regla del motor: 7 rasgos (sin «primer tiempo») y solo se aparta de la convención si
-    # otra posición gana por `margen`.
+        print(f"{label}: 10-fold cross-validation {np.mean(a):.3f} ± {np.std(a):.3f}")
+    # Engine rule: 7 features (without “first beat”) and it only leaves the convention if
+    # another position wins by `margin`.
     conv = np.argmax(X[:, :, 7], 1)
     def rule(Xs, w, c, margin):
         s = Xs[:, :, :7] @ w
@@ -75,9 +75,9 @@ def main(path):
             tr = np.setdiff1d(idx, te)
             w = fit(X[tr][:, :, :7], y[tr])
             hit[te] = rule(X[te], w, conv[te], margin) == y[te]
-        print(f"regla del motor (7 rasgos + convención), margen {margin}: validación cruzada {hit.mean():.3f}")
+        print(f"engine rule (7 features + convention), margin {margin}: cross-validation {hit.mean():.3f}")
     w = fit(X[:, :, :7], y)
-    print("pesos del motor: {" + ", ".join(f"{v:.4f}" for v in w) + "}")
+    print("engine weights: {" + ", ".join(f"{v:.4f}" for v in w) + "}")
     for n, v in zip(NAMES, w):
         print(f"  {n:16s} {v:+.4f}")
 

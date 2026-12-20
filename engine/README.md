@@ -1,53 +1,53 @@
-# Motor de MMStudio Next
+# MMStudio Next engine
 
-Motor de audio, análisis y mezcla escrito desde cero en C++20. No contiene código de
-MixMeister, de mm2027 ni de proyectos GPL. De terceros solo hay dos cabeceras: **minimp3**
-(CC0) para decodificar MP3 y **doctest** (MIT) para las pruebas. En macOS usa además
-AudioToolbox (del sistema) para M4A/AAC/ALAC/AIFF/FLAC.
+Audio, analysis, and mixing engine written from scratch in C++20. It contains no
+MixMeister, mm2027, or GPL project code. Third-party code is only two headers: **minimp3**
+(CC0) to decode MP3 and **doctest** (MIT) for the tests. On macOS it also uses
+AudioToolbox (from the system) for M4A/AAC/ALAC/AIFF/FLAC.
 
-## Compilar y probar
+## Build and test
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
-./build/mmn_tests          # 19 casos, 74 comprobaciones
+./build/mmn_tests          # 19 cases, 74 checks
 ```
 
-## Usar
+## Use
 
 ```bash
-./build/mmn analyze [--json] pista.mp3            # tempo, primer tiempo, compás, confianza
-./build/mmn key [--chroma] pista.mp3              # tonalidad y Camelot
-./build/mmn transicion a.mp3 b.mp3 mezcla.wav     # A → B cuadradas a tiempo y compás
-./build/mmn sesion lista.mmp mezcla.wav carpeta…  # sesión de MixMeister entera + .cue
-./build/mmn mxm pista.mxm                         # lee un análisis de MixMeister
-./build/mmn compare pista.mp3 pista.mxm           # el motor frente a MixMeister
+./build/mmn analyze [--json] track.mp3            # tempo, first beat, bar, confidence
+./build/mmn key [--chroma] track.mp3              # key and Camelot
+./build/mmn transicion a.mp3 b.mp3 mix.wav        # A → B beat-aligned in time and bar
+./build/mmn sesion playlist.mmp mix.wav folder…   # whole MixMeister session + .cue
+./build/mmn mxm track.mxm                         # reads a MixMeister analysis
+./build/mmn compare track.mp3 track.mxm           # the engine vs MixMeister
 ```
 
-Diagnóstico y reajuste (para quien quiera rehacer las reglas aprendidas con otra biblioteca):
-`phasediag`, `bardiag`, `leveldiag`, `mixdiag` y los scripts de `tools/`
+Diagnostics and refitting (for anyone who wants to redo the learned rules with another library):
+`phasediag`, `bardiag`, `leveldiag`, `mixdiag` and the scripts in `tools/`
 (`ajustar_fase.py`, `ajustar_compas.py`, `ajustar_nivel.py`, `evaluar_tonalidad.py`,
 `validar.sh`).
 
-## Qué hay
+## What's here
 
 | | |
 |---|---|
-| `include/mmn/audio.hpp` | `Buffer`, leer audio, escribir WAV, mono, remuestreo sinc-Kaiser |
-| `include/mmn/dsp.hpp` | FFT radix-2 (compleja y real), Hann, espectrograma |
-| `include/mmn/analysis.hpp` | novedad espectral, tempo, nivel métrico, rejilla, fase, compás, ventanas de mezcla |
-| `include/mmn/key.hpp` | cromagrama, perfiles, tonalidad, Camelot, MIREX |
-| `include/mmn/stretch.hpp` | cambio de tempo sin cambio de tono (WSOLA) guiado por un mapa de tiempos |
-| `include/mmn/mix.hpp` | transición y sesión de N pistas, con limitador |
-| `include/mmn/mxm.hpp`, `mmp.hpp` | lectura de los formatos de MixMeister |
-| `apps/mmn.cpp` | línea de comandos |
-| `tests/` | pruebas con verdad conocida |
-| `docs/MOTOR.md`, `docs/VALIDACION.md` | diseño y cifras medidas |
-| `validacion/` | resultados por pista contra la biblioteca real y GiantSteps |
+| `include/mmn/audio.hpp` | `Buffer`, read audio, write WAV, mono, sinc-Kaiser resampling |
+| `include/mmn/dsp.hpp` | radix-2 FFT (complex and real), Hann, spectrogram |
+| `include/mmn/analysis.hpp` | spectral novelty, tempo, metric level, grid, phase, bar, mix windows |
+| `include/mmn/key.hpp` | chromagram, profiles, key, Camelot, MIREX |
+| `include/mmn/stretch.hpp` | tempo change without pitch change (WSOLA) guided by a beat map |
+| `include/mmn/mix.hpp` | transition and N-track session, with limiter |
+| `include/mmn/mxm.hpp`, `mmp.hpp` | reading of MixMeister formats |
+| `apps/mmn.cpp` | command line |
+| `tests/` | tests with known truth |
+| `docs/ENGINE.md`, `docs/VALIDATION.md` | design and measured figures |
+| `validacion/` | per-track results against the real library and GiantSteps |
 
-## Reglas aprendidas, no impuestas
+## Learned rules, not imposed
 
-Fase, compás y nivel métrico se deciden con regresiones pequeñas (3 a 8 rasgos con nombre)
-ajustadas con lo que MixMeister guardó en 178-212 pistas reales, y medidas en pistas que no
-entraron en el ajuste. Los perfiles de tonalidad se aprendieron de las 604 pistas anotadas
-de GiantSteps. Cada regla lleva en el código su procedencia, su acierto y cómo rehacerla.
+Phase, bar, and metric level are decided with small regressions (3 to 8 named features)
+fitted to what MixMeister stored on 178-212 real tracks, and measured on tracks that did
+not go into the fit. Key profiles were learned from the 604 annotated GiantSteps
+tracks. Each rule carries in the code its provenance, its accuracy, and how to redo it.

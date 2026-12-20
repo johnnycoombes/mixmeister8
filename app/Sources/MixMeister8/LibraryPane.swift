@@ -1,7 +1,7 @@
 import AppKit
 
-/// Panel de la biblioteca (arriba a la izquierda): pestañas Library / Effects, añadir, categoría,
-/// búsqueda y la tabla con las columnas y anchuras de MixMeister.
+/// Library pane (top left): Library / Effects tabs, add, category,
+/// search, and the table with MixMeister columns and widths.
 final class LibraryPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate, NSMenuItemValidation {
     let table = NSTableView()
     private let scroll = NSScrollView()
@@ -12,9 +12,9 @@ final class LibraryPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NSS
     private var libraryControls: [NSView] = []
     private var rows: [LibraryItem] = []
     private var visible: [(key: String, width: CGFloat)] = []
-    private let empty = label("La biblioteca de MixMeister aparecerá aquí.", size: 12, color: Theme.textDim)
+    private let empty = label("The MixMeister library will appear here.", size: 12, color: Theme.textDim)
     private let progress = NSTextField(labelWithString: "")
-    private let stopAnalysis = ToolButton(symbol: "xmark.circle", tip: "Parar el análisis (sigue la próxima vez)", action: #selector(LibraryPane.cancelAnalysis), size: 11)
+    private let stopAnalysis = ToolButton(symbol: "xmark.circle", tip: "Stop analysis (it continues next time)", action: #selector(LibraryPane.cancelAnalysis), size: 11)
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -41,7 +41,7 @@ final class LibraryPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NSS
         search.font = Theme.font(11)
         search.delegate = self
         search.sendsSearchStringImmediately = true
-        // Progreso del análisis de lo añadido (en segundo plano, como el original) y parar.
+        // Progress of analyzing what was added (in the background, as in the original) and stop.
         progress.font = Theme.font(10)
         progress.textColor = Theme.textDim
         progress.isHidden = true
@@ -109,11 +109,11 @@ final class LibraryPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NSS
         let L = Library8.shared
         progress.isHidden = !L.isBusy
         stopAnalysis.isHidden = !L.isBusy
-        progress.stringValue = L.isBusy ? "Analizando \(L.done + 1) de \(L.total)…" : ""
+        progress.stringValue = L.isBusy ? "Analyzing \(L.done + 1) of \(L.total)…" : ""
     }
     @objc func cancelAnalysis() { Library8.shared.cancel() }
 
-    // Arrastrar ficheros o carpetas desde el Finder: a la biblioteca (como el original).
+    // Drag files or folders from the Finder: into the library (as in the original).
     func tableView(_ t: NSTableView, validateDrop info: NSDraggingInfo, proposedRow row: Int, proposedDropOperation op: NSTableView.DropOperation) -> NSDragOperation {
         guard info.draggingSource == nil, info.draggingPasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) else { return [] }
         t.setDropRow(-1, dropOperation: .on)
@@ -158,7 +158,7 @@ final class LibraryPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NSS
                 (q.isEmpty || [it.title, it.artist, it.album, it.genre, it.path].contains { $0.lowercased().contains(q) })
         }
         if let ref = similarTo {
-            // Find Similar Tracks: las compatibles, de más a menos.
+            // Find Similar Tracks: compatible tracks, most to least.
             rows = rows.filter { $0.path != ref.path && Similarity.bpmScore($0.bpm, ref.bpm) >= 0.25 }.map { ($0, Similarity.score($0, ref)) }.filter { $0.1 >= 0.45 }
                 .sorted { $0.1 > $1.1 }.map(\.0)
             table.reloadData()
@@ -186,7 +186,7 @@ final class LibraryPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NSS
     // MARK: Find Similar Tracks
 
     private(set) var similarTo: LibraryItem?
-    /// Muestra en la biblioteca las pistas que mezclan bien con `ref` (de más a menos compatibles).
+    /// Shows in the library the tracks that mix well with `ref` (most to least compatible).
     func showSimilar(to ref: LibraryItem) {
         showTab(0)
         removeSimilarItem()
@@ -200,11 +200,11 @@ final class LibraryPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NSS
     }
     var firstSelectedLibraryItem: LibraryItem? { selectedItems.first }
 
-    // MARK: Compatibles con la pista seleccionada (nuevo en MixMeister 8)
+    // MARK: Compatible with the selected track (new in MixMeister 8)
 
-    /// Con una pista seleccionada en la lista, la biblioteca marca las que mezclan bien con ella:
-    /// tonalidad compatible (mismo KEYCODE, ±1 en el círculo o su relativa mayor/menor) y BPM a
-    /// menos de un 6 % (o del doble/mitad).
+    /// With a track selected in the playlist, the library marks those that mix well with it:
+    /// compatible key (same KEYCODE, ±1 on the circle or its relative major/minor) and BPM within
+    /// 6% (or double/half).
     private var reference: LibraryItem?
     @objc private func referenceChanged() {
         let s = Session.shared
@@ -232,7 +232,7 @@ final class LibraryPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NSS
 
     var selectedItems: [LibraryItem] { table.selectedRowIndexes.compactMap { $0 < rows.count ? rows[$0] : nil } }
 
-    // MARK: Columnas (Library › Columns)
+    // MARK: Columns (Library › Columns)
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if let a = item.action, let d = Columns.byToggle(NSStringFromSelector(a)) {
@@ -279,7 +279,7 @@ final class LibraryPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NSS
     @objc func toggleUser2(_ s: Any?) { toggle("toggleUser2:") }
     @objc func togglePlaylist(_ s: Any?) { toggle("togglePlaylist:") }
 
-    // MARK: Tabla
+    // MARK: Table
 
     func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
 
@@ -363,7 +363,7 @@ extension NSPasteboard.PasteboardType {
     static let mm8PlaylistRow = NSPasteboard.PasteboardType("es.mixmeister8.playlist-row")
 }
 
-/// Colores de KEYCODE: una rueda de 12 tonos, como los círculos de color del original.
+/// KEYCODE colors: a 12-tone wheel, like the original color circles.
 enum KeyColors {
     static func color(_ n: Int?) -> NSColor {
         guard let n else { return Theme.textDim }
@@ -372,26 +372,26 @@ enum KeyColors {
     }
 }
 
-/// Compatibilidad entre dos pistas para mezclarlas: tonalidad (círculo de quintas) y tempo.
+/// Compatibility between two tracks for mixing: key (circle of fifths) and tempo.
 enum Similarity {
     static func keyScore(_ a: LibraryItem, _ b: LibraryItem) -> Double {
-        guard let n = a.keyCodeNumber, let m = b.keyCodeNumber else { return 0.4 }      // sin tonalidad: neutro
-        if a.minor != b.minor { return n == m ? 0.85 : 0 }                               // relativa mayor/menor
+        guard let n = a.keyCodeNumber, let m = b.keyCodeNumber else { return 0.4 }      // no key: neutral
+        if a.minor != b.minor { return n == m ? 0.85 : 0 }                               // relative major/minor
         let d = min(abs(n - m), 12 - abs(n - m))
         return [1.0, 0.85, 0.3][min(d, 2)] * (d > 2 ? 0 : 1)
     }
     static func bpmScore(_ a: Double, _ b: Double) -> Double {
         guard a > 0, b > 0 else { return 0.3 }
-        let d = [1.0, 2.0, 0.5].map { abs(a * $0 - b) / b }.min()!                      // también doble/mitad
+        let d = [1.0, 2.0, 0.5].map { abs(a * $0 - b) / b }.min()!                      // also double/half
         return max(0, 1 - d / 0.08)
     }
-    /// Tonalidad y tempo pesan igual, pero sin tempo mezclable (más de un 8 %) no vale la tonalidad.
+    /// Key and tempo weigh the same, but without mixable tempo (more than 8%) the key does not count.
     static func score(_ a: LibraryItem, _ b: LibraryItem) -> Double {
         let t = bpmScore(a.bpm, b.bpm)
         return (0.5 * keyScore(a, b) + 0.5 * t) * (t > 0 ? 1 : 0.3) + (!a.genre.isEmpty && a.genre == b.genre ? 0.05 : 0)
     }
-    /// Orden de la lista para que fluya: la primera se queda; después, siempre la más compatible con
-    /// la anterior de las que quedan (vecino más cercano).
+    /// Playlist order so it flows: the first stays; then always the most compatible with
+    /// the previous one among those left (nearest neighbor).
     static func flowOrder(_ items: [LibraryItem?]) -> [Int] {
         guard items.count > 2 else { return Array(items.indices) }
         var order = [0], left = Set(items.indices.dropFirst())

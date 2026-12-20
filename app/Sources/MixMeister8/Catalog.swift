@@ -1,11 +1,11 @@
 import Foundation
 import SQLite3
 
-/// Una pista de la biblioteca (fila de ZCATALOG en el catálogo de MixMeister).
+/// A library track (a ZCATALOG row in the MixMeister catalog).
 struct LibraryItem: Hashable {
     var id: Int
     var path: String
-    var fileID: String          // ZMUSICFILEID sin guiones, en mayúsculas: = TRKH+8 de las listas
+    var fileID: String          // ZMUSICFILEID without hyphens, uppercase: = TRKH+8 of playlists
     var title: String
     var artist: String
     var album: String
@@ -32,9 +32,9 @@ struct LibraryItem: Hashable {
         guard let k = keyNote else { return "" }
         return Self.noteNames[k] + (minor ? (Self.noteNames[k].count == 1 ? " m" : "m") : "")
     }
-    /// Número de KEYCODE como lo muestra MixMeister: posición en el círculo de quintas empezando en
-    /// La menor = 1 (A m ①, E m ②, B m ③ … C m ⑩); en mayores, Do = 1. Comprobado contra la
-    /// columna KEYCODE de la biblioteca real.
+    /// KEYCODE number as MixMeister shows it: position on the circle of fifths starting at
+    /// A minor = 1 (A m ①, E m ②, B m ③ … C m ⑩); for majors, C = 1. Checked against the
+    /// KEYCODE column of a real library.
     var keyCodeNumber: Int? {
         guard let k = keyNote else { return nil }
         let base = minor ? 9 : 0
@@ -49,14 +49,14 @@ struct LibraryItem: Hashable {
 
 struct CatalogTweak { var name: String; var data: Data; var isDefault: Bool }
 
-/// Lee la biblioteca de MixMeister (Core Data sobre SQLite) sin tocarla: se copia con la API de
-/// copia de SQLite (incluye lo pendiente del WAL) y se lee la copia.
+/// Reads the MixMeister library (Core Data over SQLite) without touching it: it is copied with the
+/// SQLite backup API (including pending WAL) and the copy is read.
 final class Catalog {
     private(set) var items: [LibraryItem] = []
     private(set) var categories: [String] = []
     private(set) var sourcePath: String?
-    /// Tweaks guardados en MixMeister 7.8, por identificador de audio (solo lectura; MixMeister 8
-    /// los copia a su propio almacén la primera vez, ver Tweaks.swift).
+    /// Tweaks saved in MixMeister 7.8, by audio identifier (read-only; MixMeister 8
+    /// copies them to its own store the first time, see Tweaks.swift).
     private(set) var tweaks: [String: [CatalogTweak]] = [:]
 
     static var candidates: [String] {
@@ -75,7 +75,7 @@ final class Catalog {
         defer { for x in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: tmp + x) } }
         try Self.snapshot(path, to: tmp)
         var db: OpaquePointer?
-        guard sqlite3_open_v2(tmp, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { throw EngineError.message("no se puede abrir el catálogo") }
+        guard sqlite3_open_v2(tmp, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { throw EngineError.message("cannot open the catalog") }
         defer { sqlite3_close(db) }
 
         var cats: [Int: String] = [:]
@@ -105,14 +105,14 @@ final class Catalog {
                 trackNumber: Int(sqlite3_column_int(st, 13)), rating: Int(sqlite3_column_int(st, 14)),
                 bpm: sqlite3_column_double(st, 15),
                 keyNote: keyFlags & 1 != 0 ? Int(sqlite3_column_int(st, 16)) % 12 : nil,
-                minor: keyFlags & 1 != 0,   // ver docs/spec/catalogo.md: las detectadas se muestran como menores
+                minor: keyFlags & 1 != 0,   // see docs/spec/catalog.md: detected keys are shown as minor
                 seconds: sr > 0 ? Double(sqlite3_column_int64(st, 18)) / sr : 0,
                 bitrate: Int(sqlite3_column_int(st, 20)),
                 dateAdded: added > 0 ? Date(timeIntervalSinceReferenceDate: added) : nil,
                 categories: links[pk] ?? [],
                 tweaked: sqlite3_column_type(st, 22) != SQLITE_NULL))
         }
-        // Tweaks (ZTRACKPRESET): bloque MMDM por canción; ZDEFAULTTRACKPRESET marca el de por defecto.
+        // Tweaks (ZTRACKPRESET): MMDM block per song; ZDEFAULTTRACKPRESET marks the default one.
         var tw: [String: [CatalogTweak]] = [:]
         let byPK = Dictionary(out.map { ($0.id, $0.fileID) }, uniquingKeysWith: { a, _ in a })
         try? query(db, """
@@ -132,14 +132,14 @@ final class Catalog {
 
     func item(fileID: String) -> LibraryItem? { items.first { $0.fileID == fileID.uppercased() } }
 
-    // MARK: Canciones añadidas con MixMeister 8 (Library8.swift), junto a las de MixMeister
+    // MARK: Songs added with MixMeister 8 (Library8.swift), alongside MixMeister’s
 
     private var catalogItems: [LibraryItem] = []
     private var extraItems: [LibraryItem] = []
-    /// Las de MixMeister 8; las que ya están en la biblioteca de MixMeister no se repiten.
+    /// MixMeister 8 songs; ones already in the MixMeister library are not repeated.
     func setExtra(_ e: [LibraryItem]) { extraItems = e; rebuildItems() }
     func hasPath(_ p: String) -> Bool { catalogItems.contains { $0.path == p } }
-    private let lock = NSLock()   // la biblioteca de MixMeister se lee en segundo plano
+    private let lock = NSLock()   // the MixMeister library is read in the background
     private func rebuildItems() {
         lock.lock(); defer { lock.unlock() }
         let known = Set(catalogItems.map(\.path))
@@ -149,8 +149,8 @@ final class Catalog {
 
     // MARK: SQLite
 
-    /// Copia la base con su WAL y su índice compartido; al abrir la copia, SQLite aplica el WAL.
-    /// El original no se abre nunca (MixMeister puede estar usándolo).
+    /// Copies the database with its WAL and shared-memory index; opening the copy applies the WAL.
+    /// The original is never opened (MixMeister may be using it).
     private static func snapshot(_ src: String, to dst: String) throws {
         let fm = FileManager.default
         for suffix in ["", "-wal", "-shm"] where fm.fileExists(atPath: src + suffix) {
@@ -158,7 +158,7 @@ final class Catalog {
             try fm.copyItem(atPath: src + suffix, toPath: dst + suffix)
         }
         var db: OpaquePointer?
-        guard sqlite3_open(dst, &db) == SQLITE_OK else { throw EngineError.message("no se puede abrir la copia del catálogo") }
+        guard sqlite3_open(dst, &db) == SQLITE_OK else { throw EngineError.message("cannot open the catalog copy") }
         sqlite3_exec(db, "PRAGMA wal_checkpoint(TRUNCATE)", nil, nil, nil)
         sqlite3_close(db)
     }

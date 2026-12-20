@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Ajusta los pesos del nivel métrico a partir de `mmn leveldiag` sobre una biblioteca.
+"""Fit the metric-level weights from `mmn leveldiag` over a library.
 
-Entrada: TSV, una línea por pista: nombre  bpm_mm  n  n × (bpm  etiqueta  6 rasgos)
-Modelo: puntuación por candidato s = w·f; se elige el máximo. Softmax con L2.
-Solo cuentan las pistas donde algún candidato coincide con MixMeister.
+Input: TSV, one line per track: name  bpm_mm  n  n × (bpm  label  6 features)
+Model: score per candidate s = w·f; the maximum is chosen. Softmax with L2.
+Only tracks where some candidate matches MixMeister are counted.
 
-Uso: python3 tools/ajustar_nivel.py nivel-rasgos.tsv
+Usage: python3 tools/ajustar_nivel.py nivel-rasgos.tsv
 """
 import csv
 import sys
@@ -13,7 +13,7 @@ import sys
 import numpy as np
 
 NF = 6
-NAMES = ["log pulso", "medio tiempo/tiempo", "log coherencia", "x=log2(bpm/120)", "x²", "log pulso graves"]
+NAMES = ["log pulse", "half-time/beat", "log coherence", "x=log2(bpm/120)", "x²", "log bass pulse"]
 
 
 def load(path):
@@ -49,14 +49,14 @@ def acc(tracks, w):
 
 
 def baseline(tracks):
-    """Regla actual del motor: log(pulso) − 0,5·(x/0,5)²."""
+    """Current engine rule: log(pulse) − 0.5·(x/0.5)²."""
     return float(np.mean([np.argmax(F[:, 0] - 2 * F[:, 3] ** 2) == y for _, _, _, y, F in tracks]))
 
 
 def main(path):
     tr = load(path)
-    print(f"pistas con candidato correcto: {len(tr)}")
-    print(f"regla actual (pulso × prior 120): {baseline(tr):.3f}")
+    print(f"tracks with a correct candidate: {len(tr)}")
+    print(f"current rule (pulse × 120 prior): {baseline(tr):.3f}")
     idx = np.random.default_rng(0).permutation(len(tr))
     for l2 in (0.3, 1, 3, 10):
         a = []
@@ -64,13 +64,13 @@ def main(path):
             te = set(idx[k::10].tolist())
             w = fit([t for i, t in enumerate(tr) if i not in te], l2=l2)
             a.append(acc([t for i, t in enumerate(tr) if i in te], w))
-        print(f"l2={l2}: validación cruzada {np.mean(a):.3f} ± {np.std(a):.3f}")
+        print(f"l2={l2}: cross-validation {np.mean(a):.3f} ± {np.std(a):.3f}")
     w = fit(tr, l2=1)
-    print("pesos: {" + ", ".join(f"{v:.4f}" for v in w) + "}")
+    print("weights: {" + ", ".join(f"{v:.4f}" for v in w) + "}")
     for n, v in zip(NAMES, w):
         print(f"  {n:22s} {v:+.4f}")
     wrong = [(t[0], t[1], t[2][np.argmax(t[4] @ w)]) for t in tr if np.argmax(t[4] @ w) != t[3]]
-    print("fallos:", *[f"\n  {n[:40]:40s} mm {b:7.2f} elegido {c:7.2f}" for n, b, c in wrong])
+    print("misses:", *[f"\n  {n[:40]:40s} mm {b:7.2f} chosen {c:7.2f}" for n, b, c in wrong])
 
 
 if __name__ == "__main__":

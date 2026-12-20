@@ -1,5 +1,5 @@
-# Prueba nula: ¿la exportación (24 bits) es idéntica al audio decodificado? Uso: nulo.py export.wav ref.wav [desfase]
-# desfase: muestras que la exportación va por detrás (línea de tiempo de MixMeister frente a AVAudioFile).
+# Null test: is the export (24-bit) identical to the decoded audio? Usage: nulo.py export.wav ref.wav [offset]
+# offset: samples the export lags behind (MixMeister timeline versus AVAudioFile).
 import wave, sys
 def load(p, start, n):
     w=wave.open(p); sw=w.getsampwidth(); ch=w.getnchannels(); w.setpos(start); raw=w.readframes(n)
